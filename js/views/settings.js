@@ -139,7 +139,7 @@ function renderUsers(pane) {
     <section class="card"><h2>Add a demo user</h2>
       <p class="hint">Give any existing person a role, for example to show what a different tutor sees.</p>
       <form id="add-user" class="row">
-        <label>Person <select name="officerId">${options(state.officers.map((o) => [o.id, officerName(o.id)]))}</select></label>
+        <label>Person <select name="officerId" data-person="officer">${options(state.officers.map((o) => [o.id, officerName(o.id)]))}</select></label>
         <label>Role <select name="role">${options(Object.entries(ROLES))}</select></label>
         <button class="btn">Add</button>
       </form>
@@ -310,7 +310,7 @@ function renderOnboard(pane) {
       ${field('Team or department', html`<input name="team" list="teams" required value="${d.team}"><datalist id="teams">${teams.map((t) => html`<option value="${t}">`)}</datalist>`)}
       ${field('Start date', html`<input type="date" name="startDate" required value="${d.startDate}">`)}
       ${civilian ? '' : field('Terms and conditions (TACOS)', html`<select name="tacos">${options([['New', 'New TACOS'], ['Old', 'Old TACOS']], d.tacos)}</select>`, 'Decides allowance eligibility (TRN-01)')}
-      ${field('Line manager', html`<select name="lineManagerId"><option value="">None</option>${options(managers.map((o) => [o.id, officerName(o.id)]), d.lineManagerId)}</select>`)}
+      ${field('Line manager', html`<select name="lineManagerId" data-person="officer"><option value="">None</option>${options(managers.map((o) => [o.id, officerName(o.id)]), d.lineManagerId)}</select>`)}
       ${field('Working pattern', html`<select name="rota">${options([['shift', 'Shift rota (E/L/N)'], ['days', 'Monday to Friday']], d.rota)}</select>`)}
     </div>`;
   } else if (d.step === 1) {
@@ -329,8 +329,8 @@ function renderOnboard(pane) {
       ${d.probation === 'probationer'
         ? html`<div class="form-grid">
             ${field('Intake (TRN-42)', html`<select name="intakeId">${options([...state.intakes.filter((i) => i.status === 'Active').map((i) => [i.id, `${i.ref} (started ${fmtDate(i.startDate)})`]), ['new', 'Create a new intake starting on their start date']], d.intakeId)}</select>`)}
-            ${field('Tutor', html`<select name="tutorId"><option value="">Assign later</option>${options(tutors.map((o) => [o.id, officerName(o.id)]), d.tutorId)}</select>`)}
-            ${field('Supervisor', html`<select name="supervisorId">${options(sups.map((o) => [o.id, officerName(o.id)]), d.supervisorId)}</select>`)}
+            ${field('Tutor', html`<select name="tutorId" data-person="officer"><option value="">Assign later</option>${options(tutors.map((o) => [o.id, officerName(o.id)]), d.tutorId)}</select>`)}
+            ${field('Supervisor', html`<select name="supervisorId" data-person="officer">${options(sups.map((o) => [o.id, officerName(o.id)]), d.supervisorId)}</select>`)}
           </div>
           <p class="hint">Starts in the ${[...state.stages].sort((a, b) => a.seq - b.seq)[0].name} stage. Progress reviews are scheduled every ${state.settings.pdp.reviewIntervalWeeks} weeks. No allowance accrues until probation is formally completed (TRN-02).</p>`
         : html`${field('Date probation was completed', html`<input type="date" name="probationCompleted" value="${d.probationCompleted || d.startDate}">`)}

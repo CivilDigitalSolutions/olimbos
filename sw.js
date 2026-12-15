@@ -1,5 +1,5 @@
 // Network first, so a new version is picked up straight away; the cache lets the demo open offline.
-const CACHE = 'training-demo-v3';
+const CACHE = 'training-demo-v4';
 
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', (e) => e.waitUntil(self.clients.claim()));

@@ -66,6 +66,11 @@ test('no accessibility problems with dark mode chosen in Settings, and a checked
   assert.deepEqual(await violations(page), [], 'bulk upload check');
   await go(page, 'home');
   assert.deepEqual(await violations(page), [], 'home, dark chosen');
+  // A person picker with its list open
+  await page.getByRole('combobox', { name: 'Viewing as' }).click();
+  await page.keyboard.type('morgan');
+  assert.deepEqual(await violations(page), [], 'person picker open');
+  await page.keyboard.press('Escape');
 });
 
 test('no accessibility problems in dialogs', async () => {

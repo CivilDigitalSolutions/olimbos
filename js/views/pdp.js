@@ -101,7 +101,7 @@ function renderOverview(root, q) {
         title: `Enrol officers in ${i.ref}`,
         body: html`<p class="hint">Bulk enrolment (TRN-43). Each probationer starts in the first stage, with reviews scheduled every ${state.settings.pdp.reviewIntervalWeeks} weeks ${ph('pdp.reviewIntervalWeeks')}.</p>
           ${free.length ? html`<div class="checks-box" data-officer-search="Search officers">${free.map((o) => html`<label class="check"><input type="checkbox" data-multi name="ids" value="${o.id}"> ${officerName(o.id)}</label>`)}</div>` : html`<p class="empty">No officers without a probation record. Use <a href="#/settings/onboard">Onboard a new joiner</a> to add one.</p>`}
-          <div class="form-grid section">${field('Tutor', html`<select name="tutorId"><option value="">Assign later</option>${options(assessors.filter((o) => o.rank === 'PC').map((o) => [o.id, officerName(o.id)]))}</select>`)}${field('Supervisor', html`<select name="supervisorId">${options(assessors.filter((o) => o.rank === 'Sgt').map((o) => [o.id, officerName(o.id)]))}</select>`)}</div>`,
+          <div class="form-grid section">${field('Tutor', html`<select name="tutorId" data-person="officer"><option value="">Assign later</option>${options(assessors.filter((o) => o.rank === 'PC').map((o) => [o.id, officerName(o.id)]))}</select>`)}${field('Supervisor', html`<select name="supervisorId" data-person="officer">${options(assessors.filter((o) => o.rank === 'Sgt').map((o) => [o.id, officerName(o.id)]))}</select>`)}</div>`,
         onSubmit: (d) => {
           if (!d.ids?.length) return 'Choose at least one officer.';
           A.enrolInIntake(i.id, d.ids, d.tutorId, d.supervisorId);
@@ -342,7 +342,7 @@ function renderProbationer(root, oid, q) {
       const cands = state.officers.filter((o) => !o.civilian && o.probationCompleted && o.id !== oid && (role === 'supervisor' ? o.rank === 'Sgt' : o.rank === 'PC'));
       dialog({
         title: `Change ${role}`,
-        body: html`${field(role === 'tutor' ? 'Tutor' : 'Supervisor', html`<select name="who" required>${options(cands.map((o) => [o.id, officerName(o.id) + (role === 'tutor' && !state.awards.some((a) => a.officerId === o.id && a.qualId === 'q-tutor') ? ' (not a qualified tutor)' : '')]))}</select>`)}${field('From', html`<input type="date" name="from" value="${t}" required>`)}${field('Reason', html`<input name="reason">`)}`,
+        body: html`${field(role === 'tutor' ? 'Tutor' : 'Supervisor', html`<select name="who" required data-person="officer">${options(cands.map((o) => [o.id, officerName(o.id) + (role === 'tutor' && !state.awards.some((a) => a.officerId === o.id && a.qualId === 'q-tutor') ? ' (not a qualified tutor)' : '')]))}</select>`)}${field('From', html`<input type="date" name="from" value="${t}" required>`)}${field('Reason', html`<input name="reason">`)}`,
         onSubmit: (d) => {
           A.assign(oid, role, d.who, d.from, d.reason);
           toast(`${role === 'tutor' ? 'Tutor' : 'Supervisor'} changed`);
@@ -384,7 +384,7 @@ function renderProbationer(root, oid, q) {
         title: 'New development action plan',
         wide: true,
         body: html`${field('Development need', html`<input name="need" required>`)}
-          ${[0, 1, 2].map((i) => html`<div class="form-grid">${field(`Action ${i + 1}`, html`<input name="a${i}" ${i === 0 ? 'required' : ''}>`)}${field('Owner', html`<select name="o${i}">${options([oid, tutor?.officerId, sup?.officerId].filter(Boolean).map((x) => [x, officerName(x)]))}</select>`)}${field('Deadline', html`<input type="date" name="d${i}" value="${addDays(t, 28)}">`)}</div>`)}`,
+          ${[0, 1, 2].map((i) => html`<div class="form-grid">${field(`Action ${i + 1}`, html`<input name="a${i}" ${i === 0 ? 'required' : ''}>`)}${field('Owner', html`<select name="o${i}" data-person="officer">${options([oid, tutor?.officerId, sup?.officerId].filter(Boolean).map((x) => [x, officerName(x)]))}</select>`)}${field('Deadline', html`<input type="date" name="d${i}" value="${addDays(t, 28)}">`)}</div>`)}`,
         onSubmit: (d) => {
           const actions = [0, 1, 2].filter((i) => d[`a${i}`]).map((i) => ({ text: d[`a${i}`], owner: d[`o${i}`], deadline: d[`d${i}`] }));
           A.createActionPlan(oid, d.need, actions);

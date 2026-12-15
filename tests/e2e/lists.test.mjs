@@ -2,7 +2,7 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { startServer, launch, openApp, go, text, waitText } from './helpers.mjs';
+import { startServer, launch, openApp, asPersona, go, text, waitText } from './helpers.mjs';
 
 let server, browser;
 before(async () => {
@@ -111,5 +111,53 @@ test('bulk upload: check a CSV file, then create the good rows', async () => {
   await page.getByRole('button', { name: 'Try a sample file' }).click();
   t = await waitText(page, /7 ready/);
   assert.match(t, /2 with problems/);
+  assert.deepEqual(page.errors, []);
+});
+
+test('person pickers are searchable: type, use the keyboard or click', async () => {
+  const page = await openApp(browser, server);
+  // "Viewing as": type part of a name and press Enter
+  const who = page.getByRole('combobox', { name: 'Viewing as' });
+  await who.click();
+  await page.keyboard.type('jesse');
+  const opts = page.locator('.demo-strip [role=option]');
+  assert.equal(await opts.count(), 0, 'Jesse Nolan has no demo role yet');
+  await who.fill('');
+  await page.keyboard.type('quinn');
+  assert.match(await opts.first().innerText(), /Pat Quinn/);
+  await page.keyboard.press('Enter');
+  await page.waitForFunction(() => document.querySelector('#persona')?.value === 'p-admin');
+  assert.match(await who.inputValue(), /Pat Quinn · Administrator/);
+  // Search by staff number in the onboarding wizard's line manager
+  await go(page, 'settings/onboard');
+  const lm = page.getByRole('combobox', { name: 'Line manager' });
+  await lm.click();
+  await page.keyboard.type('P0951');
+  assert.equal(await page.locator('#wiz [role=option]').count(), 1);
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
+  assert.equal(await page.locator('#wiz select[name=lineManagerId]').inputValue(), 'o15');
+  assert.match(await lm.inputValue(), /Morgan Reid/);
+  // Typing without choosing, then leaving, puts the chosen person back
+  await lm.fill('zzz');
+  assert.match(await page.locator('#wiz .picker-empty').innerText(), /No matches/);
+  await page.keyboard.press('Tab');
+  assert.match(await lm.inputValue(), /Morgan Reid/);
+  // Click an option with the mouse
+  await lm.click();
+  await page.locator('#wiz [role=option]', { hasText: 'Robin Hughes' }).click();
+  assert.equal(await page.locator('#wiz select[name=lineManagerId]').inputValue(), 'o6');
+  // In a dialog, Escape closes the list but not the dialog
+  await go(page, 'settings/users');
+  await asPersona(page, 'p-tm');
+  await go(page, 'pdp/o2');
+  await page.locator('[data-act=assign]').first().click();
+  const dlg = page.locator('dialog[open]');
+  const pick = dlg.getByRole('combobox');
+  await pick.click();
+  assert.equal(await pick.getAttribute('aria-expanded'), 'true');
+  await page.keyboard.press('Escape');
+  assert.equal(await pick.getAttribute('aria-expanded'), 'false');
+  assert.equal(await page.locator('dialog[open]').count(), 1);
   assert.deepEqual(page.errors, []);
 });

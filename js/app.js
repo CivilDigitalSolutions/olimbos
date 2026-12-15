@@ -1,5 +1,6 @@
 // App shell: top bar, role switcher and hash router.
 import './theme.js';
+import { watchPickers } from './picker.js';
 import { load, state, persona, me, subscribe, today, reset, officerName, save } from './store.js';
 import { ROLES } from './seed.js';
 import { html, $, toast, fmtDate, confirmDialog, enhanceSearch } from './util.js';
@@ -71,7 +72,7 @@ function renderShell() {
     <div class="demo-strip" role="region" aria-label="Demo controls">
       <div class="role-switch">
         <label for="persona">Viewing as</label>
-        <select id="persona">
+        <select id="persona" data-person="persona">
           ${Object.entries(groups).map(
             ([role, list]) => html`<optgroup label="${role}">${list.map((x) => html`<option value="${x.id}">${officerName(x.officerId)} · ${ROLES[x.role]}${x.custom ? ' (new joiner)' : ''}</option>`)}</optgroup>`,
           )}
@@ -140,6 +141,7 @@ export async function rerender({ keepScroll = true } = {}) {
 
 function boot() {
   load();
+  watchPickers();
   // Daily checks (expiry, overdue reviews, exam failures) run each time the app opens
   const key = `checks:${today()}`;
   if (state.lastChecks !== key) {
