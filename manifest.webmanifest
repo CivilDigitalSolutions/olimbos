@@ -1,0 +1,11 @@
+{
+  "name": "Training & Development (demo)",
+  "short_name": "Training",
+  "description": "Demo of a training, qualifications, skills allowance and probationer development app.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f4f6f9",
+  "theme_color": "#1f4e79",
+  "icons": [{ "src": "icons/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }]
+}
