@@ -53,6 +53,7 @@ function renderOverview(root, q) {
           html`${fmtDate(expectedEnd(pr, state.settings))}${pr.extensions.length ? html` ${badge('Extended', 'warn')}` : ''}`,
         ];
       }),
+      { search: 'Search probationers' },
     );
   } else if (tab === 'queue') {
     body = queue.length
@@ -65,6 +66,7 @@ function renderOverview(root, q) {
     body = table(
       ['Probationer', 'Review', 'Due', 'With', ''],
       overdue.map((r) => [officerLink(r.officerId), r.period, html`${fmtDate(r.dueDate)} ${badge('Overdue', 'bad')}`, REVIEW_STEPS.find((s) => s[0] === r.status)?.[1], html`<a class="btn btn-sm" href="#/pdp/${r.officerId}?tab=reviews">Open</a>`]),
+      { search: 'Search probationers' },
     );
   } else {
     body = html`${can(p, 'manageIntakes') ? html`<p><button class="btn btn-primary" data-act="new-intake">Create intake</button></p>` : ''}
@@ -77,7 +79,7 @@ function renderOverview(root, q) {
       )}`;
   }
   root.innerHTML = String(html`
-    <div class="page-head"><div><h1>Probationers</h1><div class="muted">Probationer Development Programme: intakes, stages, evidence, reviews and boards.</div></div></div>
+    <div class="page-head"><div><h1>Probationer Development Programme</h1><div class="muted">Probationers are officers with the status Probationer: the same officer record, plus their programme. Intakes, stages, evidence, reviews and boards. All officers, substantive and probationer, are under <a href="#/officers">Officers</a>.</div></div></div>
     <nav class="subtabs" aria-label="PDP views">${tabs.map(([k, l]) => html`<a href="#/pdp?tab=${k}" class="${tab === k ? 'active' : ''}">${l}</a>`)}</nav>
     ${body}`);
   bindCommon(root, {
@@ -98,7 +100,7 @@ function renderOverview(root, q) {
       dialog({
         title: `Enrol officers in ${i.ref}`,
         body: html`<p class="hint">Bulk enrolment (TRN-43). Each probationer starts in the first stage, with reviews scheduled every ${state.settings.pdp.reviewIntervalWeeks} weeks ${ph('pdp.reviewIntervalWeeks')}.</p>
-          ${free.length ? html`<div class="checks-box">${free.map((o) => html`<label class="check"><input type="checkbox" data-multi name="ids" value="${o.id}"> ${officerName(o.id)}</label>`)}</div>` : html`<p class="empty">No officers without a probation record. Use <a href="#/settings/onboard">Onboard a new joiner</a> to add one.</p>`}
+          ${free.length ? html`<div class="checks-box" data-officer-search="Search officers">${free.map((o) => html`<label class="check"><input type="checkbox" data-multi name="ids" value="${o.id}"> ${officerName(o.id)}</label>`)}</div>` : html`<p class="empty">No officers without a probation record. Use <a href="#/settings/onboard">Onboard a new joiner</a> to add one.</p>`}
           <div class="form-grid section">${field('Tutor', html`<select name="tutorId"><option value="">Assign later</option>${options(assessors.filter((o) => o.rank === 'PC').map((o) => [o.id, officerName(o.id)]))}</select>`)}${field('Supervisor', html`<select name="supervisorId">${options(assessors.filter((o) => o.rank === 'Sgt').map((o) => [o.id, officerName(o.id)]))}</select>`)}</div>`,
         onSubmit: (d) => {
           if (!d.ids?.length) return 'Choose at least one officer.';
@@ -280,7 +282,7 @@ function renderProbationer(root, oid, q) {
 
   root.innerHTML = String(html`
     <div class="page-head">
-      <div>${self ? '' : html`<div class="crumbs"><a href="#/pdp">Probationers</a> ›</div>`}
+      <div>${self ? '' : html`<div class="crumbs"><a href="#/pdp">PDP</a> ›</div>`}
         <h1>${self ? 'My PDP' : officerName(oid)}</h1>
         <div class="muted">${officer(oid).staffNo} · ${intake(pr.intakeId)?.ref} · ${st ? `${st.name} stage, day ${daysInStage(pr, t)}` : 'Concluded'} · Tutor ${tutor ? officerName(tutor.officerId) : 'not assigned'}</div>
       </div>

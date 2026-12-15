@@ -23,6 +23,15 @@ export const stage = (id) => state.stages.find((s) => s.id === id);
 export const task = (id) => state.tasks.find((t) => t.id === id);
 export const intake = (id) => state.intakes.find((i) => i.id === id);
 export const probationerOf = (officerId) => state.probationers.find((p) => p.officerId === officerId);
+// Every officer is either Substantive or a Probationer: one officer record, one status (civilian staff have neither).
+export function serviceStatus(o) {
+  if (!o) return null;
+  if (o.civilian) return 'staff';
+  const pr = probationerOf(o.id);
+  if (pr ? !pr.outcome : !o.probationCompleted) return 'probationer';
+  return 'substantive';
+}
+export const SERVICE_STATUS = { substantive: 'Substantive', probationer: 'Probationer', staff: 'Civilian staff' };
 export const awardsOf = (officerId) => state.awards.filter((a) => a.officerId === officerId);
 export const frameworkOf = (o) => frameworkFor(state.frameworks, o.rank);
 

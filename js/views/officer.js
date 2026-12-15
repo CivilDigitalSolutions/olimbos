@@ -68,7 +68,7 @@ export function render(root, route) {
         <div class="muted">${o.staffNo} · ${o.team} · ${o.tacos} TACOS ${ph('eligibility.eligibleTacos')} · Joined ${fmtDate(o.startDate)}${lm ? html` · Line manager ${officerLink(lm.id)}` : ''}</div>
         <div class="row" style="margin-top:6px">
           ${o.status !== 'Active' ? badge(o.status, 'bad') : ''}
-          ${prob && !prob.outcome ? html`${badge('Probationer', 'info')} <a href="#/pdp/${id}">${currentStage(prob)?.name} stage · open PDP</a>` : o.probationCompleted ? badge(`Probation completed ${fmtDate(o.probationCompleted)}`, 'ok') : ''}
+          ${o.civilian ? badge('Civilian staff', 'neutral') : prob && !prob.outcome ? html`${badge('Status: Probationer', 'info')} <a href="#/pdp/${id}">${currentStage(prob)?.name} stage · open PDP</a>` : o.probationCompleted ? html`${badge('Status: Substantive', 'ok')} <span class="small muted">probation completed ${fmtDate(o.probationCompleted)}</span>` : badge('Status: Probationer', 'info')}
           ${o.onboardedAt ? badge(`Onboarded ${fmtDate(o.onboardedAt)}`, 'neutral') : ''}
         </div>
       </div>

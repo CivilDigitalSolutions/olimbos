@@ -50,6 +50,7 @@ export function render(root, route) {
       ${table(
         ['Officer', 'Team', 'Courses attended', 'Completed', 'Did not attend', 'Hours', 'Training cost'],
         training.map((r) => [html`<a href="#/officer/${r.o.id}">${officerName(r.o.id)}</a>`, r.o.team, r.courses, r.completed, r.dna ? badge(String(r.dna), 'warn') : 0, r.hours, money(r.cost)]),
+        { search: 'Search officers' },
       )}`;
   }
   root.innerHTML = String(html`

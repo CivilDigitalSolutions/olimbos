@@ -1,12 +1,14 @@
 // Settings: placeholder rules, configuration, demo users and roles, onboarding a new joiner, data and audit.
+import { THEMES, getTheme, setTheme } from '../theme.js';
 import { state, today, persona, officerName, officer, commit, save, uid } from '../store.js';
-import { html, badge, fmtDate, money, options, field, dialog, toast, table, empty, $, $$, raw, initials } from '../util.js';
+import { html, badge, fmtDate, money, options, field, dialog, toast, table, empty, $, $$, raw, initials, liveFilter, enhanceSearch, download } from '../util.js';
 import { ASSUMPTIONS, DEFAULT_SETTINGS, getPath, setPath } from '../defaults.js';
 import { ROLES } from '../seed.js';
 import { can } from '../access.js';
 import { qual, course, intake } from '../model.js';
 import { placesLeft } from '../engine/scheduling.js';
 import * as A from '../actions.js';
+import { COLUMNS, parseCsv, checkJoiners, templateCsv, sampleCsv } from '../bulk.js';
 import { resetDemo } from '../app.js';
 import { bindCommon } from './handlers.js';
 
@@ -27,17 +29,20 @@ export function render(root, route) {
   const tabs = [
     ['rules', 'Placeholder rules'],
     ['users', 'Demo users and roles'],
-    ['onboard', 'Onboard a new joiner'],
+    ['onboard', 'Onboard new joiners'],
     ['config', 'Configuration'],
     ['data', 'Data, migration and audit'],
   ];
   root.innerHTML = String(html`
     <div class="page-head"><div><h1>Settings</h1><div class="muted">Everything the requirements leave open can be changed here, live. ${can(p, 'editSettings') ? '' : 'Your role can view these; switch to the Training Manager or Administrator to change them.'}</div></div>
-      <div class="actions"><button class="btn" data-act="reset">Reset demo data</button></div></div>
+      <div class="actions">
+        <span class="small muted" aria-hidden="true">Appearance</span><fieldset class="segmented" id="theme"><legend>Appearance</legend>${THEMES.map(([k, l]) => html`<label><input type="radio" name="theme" value="${k}" ${getTheme() === k ? 'checked' : ''}> ${l}</label>`)}</fieldset>
+        <button class="btn" data-act="reset">Reset demo data</button></div></div>
     <nav class="subtabs" aria-label="Settings sections">${tabs.map(([k, l]) => html`<a href="#/settings/${k}" class="${tab === k ? 'active' : ''}">${l}</a>`)}</nav>
     <div id="pane"></div>`);
+  $('#theme', root).addEventListener('change', (e) => setTheme(e.target.value));
   const pane = $('#pane', root);
-  ({ rules: renderRules, users: renderUsers, onboard: renderOnboard, config: renderConfig, data: renderData })[tab]?.(pane, route);
+  ({ rules: renderRules, users: renderUsers, onboard: renderOnboardTab, config: renderConfig, data: renderData })[tab]?.(pane, route);
   bindCommon(root, { reset: () => resetDemo() });
 }
 
@@ -122,15 +127,15 @@ function renderUsers(pane) {
   const byRole = Object.keys(ROLES).map((r) => [r, state.personas.filter((x) => x.role === r)]);
   pane.innerHTML = String(html`
     <p class="hint">Pick anyone to see the app as they would. In production, people sign in with their organisation account (for example Microsoft Entra ID single sign-on) and their role comes from group membership.</p>
-    ${byRole.map(
-      ([role, list]) => html`<section class="card" style="margin-bottom:12px"><h2>${ROLES[role]} <span class="muted small">${ROLE_HELP[role]}</span></h2>
+    <div data-officer-search="Search people">${byRole.map(
+      ([role, list]) => html`<section class="card" style="margin-bottom:12px" data-search-group><h2>${ROLES[role]} <span class="muted small">${ROLE_HELP[role]}</span></h2>
         <div class="persona-grid">${list.map((x) => {
           const o = officer(x.officerId);
-          return html`<button type="button" class="persona ${x.id === p.id ? 'current' : ''}" data-persona="${x.id}" aria-pressed="${x.id === p.id}">
+          return html`<button type="button" class="persona ${x.id === p.id ? 'current' : ''}" data-row data-persona="${x.id}" aria-pressed="${x.id === p.id}">
             <span class="avatar" aria-hidden="true">${initials(o.name)}</span>
             <span><strong>${officerName(o.id)}</strong>${x.custom ? html` ${badge('New joiner', 'info')}` : ''}<div class="meta">${o.team}${x.id === p.id ? ' · current' : ''}</div></span></button>`;
         })}</div></section>`,
-    )}
+    )}</div>
     <section class="card"><h2>Add a demo user</h2>
       <p class="hint">Give any existing person a role, for example to show what a different tutor sees.</p>
       <form id="add-user" class="row">
@@ -162,10 +167,115 @@ function renderUsers(pane) {
 // ------------------------------------------------------------------ Onboarding wizard
 
 let draft = null;
-const STEPS = ['Person', 'Probation and prior learning', 'Induction training', 'Access', 'Check and create'];
+const STEPS = ['Person', 'Status and prior learning', 'Induction training', 'Access', 'Check and create'];
 
 function blankDraft() {
   return { step: 0, name: '', staffNo: `P${2300 + state.officers.length}`, rank: 'PC', email: '', team: 'Response Team A', startDate: today(), tacos: 'New', lineManagerId: 'o5', rota: 'shift', probation: 'probationer', intakeId: state.intakes.find((i) => i.status === 'Active')?.id || 'new', tutorId: 'o3', supervisorId: 'o5', probationCompleted: '', prior: [], sessions: [], role: 'probationer' };
+}
+
+function renderOnboardTab(pane, route) {
+  const bulkMode = route.query.mode === 'bulk';
+  pane.innerHTML = String(html`<nav class="segmented-nav" aria-label="How to onboard">
+      <a href="#/settings/onboard" class="${bulkMode ? '' : 'active'}" ${bulkMode ? '' : raw('aria-current="page"')}>One person</a>
+      <a href="#/settings/onboard?mode=bulk" class="${bulkMode ? 'active' : ''}" ${bulkMode ? raw('aria-current="page"') : ''}>Bulk upload (CSV)</a>
+    </nav><div id="onboard-pane"></div>`);
+  (bulkMode ? renderBulk : renderOnboard)($('#onboard-pane', pane));
+}
+
+// ------------------------------------------------------------------ Bulk upload of new joiners
+
+let bulk = null; // { fileName, table, created }
+
+function renderBulk(pane) {
+  if (!can(persona(), 'onboard')) return renderOnboard(pane); // shows the "switch role" message
+  const t = today();
+  const check = bulk?.table ? checkJoiners(bulk.table, state) : null;
+  const good = check ? check.rows.filter((r) => !r.errors.length) : [];
+  const bad = check ? check.rows.filter((r) => r.errors.length) : [];
+  const STATUS = { probationer: 'Probationer', completed: 'Substantive', none: 'Police staff' };
+
+  let result = '';
+  if (bulk?.created) {
+    result = html`<div class="alert alert-ok"><div><strong>${bulk.created.length} new joiner${bulk.created.length === 1 ? '' : 's'} created from ${bulk.fileName}.</strong>
+      Probationers have a PDP and review dates; everyone has welcome notifications, and their line managers have been told. One audit entry covers the upload, plus one per person.
+      <div class="row" style="margin-top:8px"><a class="btn btn-sm" href="#/officers">Open the officer list</a><a class="btn btn-sm" href="#/pdp?tab=intakes">See intakes</a><button type="button" class="btn btn-sm" data-bulk="clear">Upload another file</button></div></div></div>`;
+  }
+
+  pane.innerHTML = String(html`
+    <section class="card">
+      <h2>Bulk upload new joiners</h2>
+      <p class="hint">For an intake of recruits or a group of transferees. Fill in the template in Excel (or any spreadsheet), save it as <strong>CSV</strong> and choose it here. Every row is checked before anything is created. In production this would also accept the HR system's starters report ${raw('<span class="ph" title="Placeholder: confirm the HR starters feed with the client">Placeholder</span>')}.</p>
+      <div class="row">
+        <button type="button" class="btn" data-bulk="template">Download the template</button>
+        <button type="button" class="btn" data-bulk="sample">Try a sample file</button>
+        <label class="btn btn-primary file-btn">Choose a CSV file<input type="file" accept=".csv,text/csv" id="bulk-file"></label>
+      </div>
+      <details class="section"><summary>Columns in the file</summary>
+        ${table(['Column', 'Required', 'What to put'], COLUMNS.map((c) => [html`<span class="mono">${c.key}</span>`, c.req ? 'Yes' : 'No', c.hint]))}
+        <p class="hint">Headings can be the column names above or their labels (for example "Staff number"). Columns in any order; extra columns are ignored.</p>
+      </details>
+    </section>
+    ${result}
+    ${check && !bulk.created
+      ? html`<section class="card section"><h2>Check ${bulk.fileName} <span class="muted small">${check.rows.length} row${check.rows.length === 1 ? '' : 's'}</span></h2>
+        ${check.missingColumns.length ? html`<div class="alert alert-bad"><div><strong>Required columns are missing:</strong> ${check.missingColumns.join(', ')}. Download the template to see the layout.</div></div>` : ''}
+        ${check.unknownColumns.length ? html`<div class="alert alert-warn"><div>These columns were not recognised and are ignored: ${check.unknownColumns.join(', ')}.</div></div>` : ''}
+        <div class="row" style="margin-bottom:10px">${badge(`${good.length} ready`, 'ok')} ${bad.length ? badge(`${bad.length} with problems`, 'bad') : ''}
+          ${badge(`${good.filter((r) => r.d.probation === 'probationer').length} probationers`, 'info')} ${badge(`${good.filter((r) => r.d.probation === 'completed').length} substantive`, 'neutral')}</div>
+        ${table(
+          ['Row', 'Name', 'Staff no', 'Rank', 'Status', 'Team', 'Start', 'Line manager', 'Programme', 'Check'],
+          check.rows.map((r) => [
+            r.line,
+            r.d.name || html`<span class="muted">—</span>`,
+            html`<span class="mono">${r.d.staffNo}</span>`,
+            r.d.rank || r.values.rank,
+            STATUS[r.d.probation] && r.d.rank ? STATUS[r.d.probation] : r.values.status || '',
+            r.d.team,
+            r.d.startDate ? fmtDate(r.d.startDate) : r.values.start_date,
+            r.d.lineManagerId ? officerName(r.d.lineManagerId) : '',
+            r.d.probation === 'probationer'
+              ? html`<span class="small">${r.d.intakeId === 'new' ? 'New intake' : intake(r.d.intakeId)?.ref || ''}${r.d.tutorId ? html`<br>Tutor ${officerName(r.d.tutorId)}` : ''}</span>`
+              : '',
+            r.errors.length
+              ? html`${badge('Fix', 'bad')}<ul class="small issues">${r.errors.map((e) => html`<li>${e}</li>`)}</ul>`
+              : html`${badge('Ready', 'ok')}${r.warnings.length ? html`<ul class="small issues muted">${r.warnings.map((e) => html`<li>${e}</li>`)}</ul>` : ''}`,
+          ]),
+          { search: 'Search rows' },
+        )}
+        <p class="form-error" role="alert" hidden></p>
+        <div class="row between section">
+          <span class="small muted">${bad.length ? `${bad.length} row${bad.length === 1 ? '' : 's'} with problems will be left out. Fix them in the file and upload it again to add them.` : 'Every row is ready.'}</span>
+          <button type="button" class="btn btn-primary" data-bulk="create" ${good.length && !check.missingColumns.length ? '' : 'disabled'}>Create ${good.length} record${good.length === 1 ? '' : 's'}</button>
+        </div>
+      </section>`
+      : ''}`);
+
+  const load = (fileName, text) => {
+    bulk = { fileName, table: parseCsv(text) };
+    renderBulk(pane);
+    enhanceSearch(pane);
+  };
+  $('#bulk-file', pane).addEventListener('change', async (e) => {
+    const f = e.target.files[0];
+    if (f) load(f.name, await f.text());
+  });
+  pane.querySelectorAll('[data-bulk]').forEach((b) =>
+    b.addEventListener('click', () => {
+      const act = b.dataset.bulk;
+      if (act === 'template') download(templateCsv(state, t), 'new-joiners-template.csv', 'text/csv');
+      if (act === 'sample') load('sample-new-joiners.csv', sampleCsv(state, t));
+      if (act === 'clear') {
+        bulk = null;
+        renderBulk(pane);
+      }
+      if (act === 'create') {
+        const rows = good.map((r) => r.d);
+        const res = A.onboardMany(rows, bulk.fileName);
+        bulk = { ...bulk, created: res };
+        toast(`${res.length} new joiner${res.length === 1 ? '' : 's'} created`);
+      }
+    }),
+  );
 }
 
 function renderOnboard(pane) {
@@ -206,9 +316,9 @@ function renderOnboard(pane) {
     body = civilian
       ? html`<p>Police staff do not follow the probationer programme or the skills matrix. Continue to book induction training.</p>`
       : html`
-      <fieldset class="card" style="margin-bottom:12px"><legend><strong>Probation</strong></legend>
-        <label class="check"><input type="radio" name="probation" value="probationer" ${d.probation === 'probationer' ? 'checked' : ''}> New recruit: starts the Probationer Development Programme</label>
-        <label class="check"><input type="radio" name="probation" value="completed" ${d.probation === 'completed' ? 'checked' : ''}> Experienced officer (transferee): probation already completed</label>
+      <fieldset class="card" style="margin-bottom:12px"><legend><strong>Status</strong></legend>
+        <label class="check"><input type="radio" name="probation" value="probationer" ${d.probation === 'probationer' ? 'checked' : ''}> <span><strong>Probationer</strong>: new recruit, starts the Probationer Development Programme</span></label>
+        <label class="check"><input type="radio" name="probation" value="completed" ${d.probation === 'completed' ? 'checked' : ''}> <span><strong>Substantive</strong>: experienced officer (for example a transferee), probation already completed</span></label>
       </fieldset>
       ${d.probation === 'probationer'
         ? html`<div class="form-grid">
@@ -242,7 +352,7 @@ function renderOnboard(pane) {
     body = html`<dl class="kv">
       <dt>Name</dt><dd>${d.rank !== 'Staff' ? d.rank : ''} ${d.name}</dd><dt>Staff number</dt><dd>${d.staffNo}</dd><dt>Team</dt><dd>${d.team}</dd>
       <dt>Start date</dt><dd>${fmtDate(d.startDate)}</dd><dt>TACOS</dt><dd>${d.tacos}</dd><dt>Line manager</dt><dd>${lm ? officerName(lm.id) : 'None'}</dd>
-      ${civilian ? '' : html`<dt>Probation</dt><dd>${d.probation === 'probationer' ? `Probationer · ${d.intakeId === 'new' ? 'new intake' : intake(d.intakeId)?.ref} · tutor ${d.tutorId ? officerName(d.tutorId) : 'later'} · supervisor ${officerName(d.supervisorId)}` : `Completed ${fmtDate(d.probationCompleted || d.startDate)}`}</dd>`}
+      ${civilian ? '' : html`<dt>Status</dt><dd>${d.probation === 'probationer' ? `Probationer · ${d.intakeId === 'new' ? 'new intake' : intake(d.intakeId)?.ref} · tutor ${d.tutorId ? officerName(d.tutorId) : 'later'} · supervisor ${officerName(d.supervisorId)}` : `Substantive · probation completed ${fmtDate(d.probationCompleted || d.startDate)}`}</dd>`}
       ${d.prior.length ? html`<dt>Prior qualifications</dt><dd>${d.prior.map(([q, dt]) => `${qual(q).name} (${fmtDate(dt)})`).join(', ')}</dd>` : ''}
       <dt>Training booked</dt><dd>${d.sessions.length ? d.sessions.map((s) => `${course(state.sessions.find((x) => x.id === s).courseId).name}`).join(', ') : 'None'}</dd>
       <dt>Demo role</dt><dd>${d.role ? ROLES[d.role] : 'Not added'}</dd>
@@ -494,14 +604,9 @@ function renderData(pane, route) {
         : html`<p class="muted">Only the Training Manager and Administrator can view the audit log.</p>`}
     </section>`);
   const af = $('#af', pane);
-  af?.addEventListener('submit', (e) => e.preventDefault());
-  af?.addEventListener('input', () => {
-    const v = af.elements.q.value;
-    history.replaceState(null, '', `#/settings/data${v ? `?q=${encodeURIComponent(v)}` : ''}`);
-    renderData(pane, { ...route, query: { q: v } });
-    const el = $('#af input', pane);
-    el.focus();
-    el.setSelectionRange(v.length, v.length);
+  if (af) liveFilter(af, (query) => {
+    history.replaceState(null, '', `#/settings/data${query.q ? `?q=${encodeURIComponent(query.q)}` : ''}`);
+    renderData(pane, { ...route, query });
   });
 }
 

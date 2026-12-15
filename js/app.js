@@ -1,7 +1,8 @@
 // App shell: top bar, role switcher and hash router.
+import './theme.js';
 import { load, state, persona, me, subscribe, today, reset, officerName, save } from './store.js';
 import { ROLES } from './seed.js';
-import { html, $, toast, fmtDate, confirmDialog } from './util.js';
+import { html, $, toast, fmtDate, confirmDialog, enhanceSearch } from './util.js';
 import { can } from './access.js';
 import { runChecks } from './actions.js';
 
@@ -31,7 +32,7 @@ export function navItems(p) {
   if (sworn && r !== 'civhr') items.push(['me', 'My record']);
   if (r === 'probationer') items.push([`pdp/${p.officerId}`, 'My PDP']);
   if (['supervisor', 'trainingManager', 'trainingTeam', 'admin', 'civhr'].includes(r)) items.push(['officers', r === 'supervisor' ? 'My team' : 'Officers']);
-  if (['tutor', 'supervisor', 'trainingManager', 'trainingTeam', 'admin'].includes(r)) items.push(['pdp', r === 'tutor' ? 'My probationers' : 'Probationers']);
+  if (['tutor', 'supervisor', 'trainingManager', 'trainingTeam', 'admin'].includes(r)) items.push(['pdp', r === 'tutor' ? 'My probationers' : 'PDP']);
   if (r !== 'civhr') items.push(['courses', 'Courses']);
   if (can(p, 'approveQualifications') || can(p, 'verifyCertificates') || r === 'admin') items.push(['quals', 'Qualifications']);
   if (can(p, 'manageExams') || r === 'admin') items.push(['exams', 'Exams']);
@@ -121,6 +122,7 @@ export async function rerender({ keepScroll = true } = {}) {
     view.innerHTML = '';
     view.append(container);
     await mod.render(container, route);
+    enhanceSearch(container);
     document.title = `${$('h1', container)?.textContent || 'Training & Development'} · Training & Development (demo)`;
   } catch (e) {
     console.error(e);

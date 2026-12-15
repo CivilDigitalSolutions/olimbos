@@ -8,6 +8,10 @@
     <meta name="theme-color" content="#1f4e79" />
     <link rel="icon" href="icons/icon.svg" type="image/svg+xml" />
     <link rel="manifest" href="manifest.webmanifest" />
+    <script>
+      // Set the theme before the page is drawn, so it never flashes the wrong colours (see js/theme.js)
+      (function () { var t = localStorage.getItem('trn-demo-theme'); if (t !== 'light' && t !== 'dark') t = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'; document.documentElement.dataset.theme = t; })();
+    </script>
     <link rel="stylesheet" href="css/app.css" />
   </head>
   <body>

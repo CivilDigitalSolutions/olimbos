@@ -24,6 +24,8 @@ async function violations(page) {
 const SCREENS = [
   ['p-tm', 'home'],
   ['p-tm', 'officer/o12'],
+  ['p-tm', 'officers'],
+  ['p-tm', 'pdp?tab=queue'],
   ['p-tm', 'courses'],
   ['p-tm', 'session/s1'],
   ['p-tm', 'quals'],
@@ -35,6 +37,7 @@ const SCREENS = [
   ['p-tm', 'budget'],
   ['p-tm', 'settings'],
   ['p-tm', 'settings/onboard'],
+  ['p-tm', 'settings/onboard?mode=bulk'],
   ['p-tm', 'settings/config'],
   ['p-tm', 'settings/users'],
 ];
@@ -49,6 +52,18 @@ for (const colorScheme of ['light', 'dark']) {
     }
   });
 }
+
+test('no accessibility problems with dark mode chosen in Settings, and a checked upload', async () => {
+  const page = await openApp(browser, server, { route: 'settings', colorScheme: 'light' });
+  await page.getByText('Dark', { exact: true }).click();
+  assert.deepEqual(await violations(page), [], 'settings, dark chosen');
+  await go(page, 'settings/onboard?mode=bulk');
+  await page.getByRole('button', { name: 'Try a sample file' }).click();
+  await page.waitForSelector('text=6 ready');
+  assert.deepEqual(await violations(page), [], 'bulk upload check');
+  await go(page, 'home');
+  assert.deepEqual(await violations(page), [], 'home, dark chosen');
+});
 
 test('no accessibility problems in dialogs', async () => {
   const page = await openApp(browser, server, { route: 'session/s5' });

@@ -114,7 +114,7 @@ function personalDashboard(p, t) {
         : ''}
       ${team.length
         ? html`<section class="card" aria-labelledby="h-team"><h2 id="h-team">${p.role === 'tutor' ? 'My probationers' : 'My team'}</h2>
-          <div class="table-wrap"><table class="tbl"><thead><tr><th>Officer</th><th>Status</th><th>Attention</th></tr></thead><tbody>
+          <div class="table-wrap" data-officer-search="Search ${p.role === 'tutor' ? 'probationers' : 'team'}"><table class="tbl"><thead><tr><th>Officer</th><th>Status</th><th>Attention</th></tr></thead><tbody>
           ${team.map((oid) => {
             const pr = probationerOf(oid);
             const exp = qualsOf(oid).filter((q) => ['expiring', 'expired'].includes(q.status));

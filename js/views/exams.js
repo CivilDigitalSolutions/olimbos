@@ -59,6 +59,7 @@ export function render(root, route) {
           const f = state.results.filter((r) => r.officerId === pr.officerId && r.outcome === 'fail').length;
           return [html`<a href="#/pdp/${pr.officerId}?tab=exams">${officerName(pr.officerId)}</a>`, avg.average != null ? `${avg.average}%` : '—', avg.used.length, f ? badge(String(f), f >= threshold ? 'bad' : 'warn') : '0'];
         }),
+        { search: 'Search probationers' },
       )}
     </section>`);
 
@@ -80,7 +81,7 @@ export function render(root, route) {
         title: `Results: ${ex.name}`,
         wide: true,
         body: html`<p class="hint">${GRADING[ex.grading]}${ex.passMark != null ? `, pass mark ${ex.passMark}` : ''}. Each entry is a new attempt; earlier attempts are kept (TRN-74).</p>
-          ${table(['Officer', 'Previous attempts', 'New result'], who.map((oid) => [officerName(oid), attemptsFor(state.results, base, oid).map((a) => html`<div class="small">#${a.attempt}: ${a.score} ${badge(a.outcome, a.outcome === 'pass' ? 'ok' : 'bad')}</div>`), input(oid)]))}`,
+          ${table(['Officer', 'Previous attempts', 'New result'], who.map((oid) => [officerName(oid), attemptsFor(state.results, base, oid).map((a) => html`<div class="small">#${a.attempt}: ${a.score} ${badge(a.outcome, a.outcome === 'pass' ? 'ok' : 'bad')}</div>`), input(oid)]), { search: 'Search officers' })}`,
         submit: 'Save results',
         onSubmit: (d) => {
           let n = 0;
@@ -111,7 +112,7 @@ function examDialog(pre = {}) {
       ${field('Programme stage', html`<select name="stageId"><option value="">None</option>${options(state.stages.map((s) => [s.id, s.name]), pre.stageId)}</select>`)}
       ${field('Intake', html`<select name="intakeId"><option value="">Individual officers</option>${options(state.intakes.map((i) => [i.id, i.ref]), pre.intakeId)}</select>`)}
     </div>
-    <div class="field"><span class="field-label">Or individual officers</span><div class="checks-box">${state.officers.filter((o) => !o.civilian).map((o) => html`<label class="check"><input type="checkbox" data-multi name="officerIds" value="${o.id}" ${(pre.officerIds || []).includes(o.id) ? 'checked' : ''}> ${officerName(o.id)}</label>`)}</div></div>
+    <div class="field"><span class="field-label">Or individual officers</span><div class="checks-box" data-officer-search="Search officers">${state.officers.filter((o) => !o.civilian).map((o) => html`<label class="check"><input type="checkbox" data-multi name="officerIds" value="${o.id}" ${(pre.officerIds || []).includes(o.id) ? 'checked' : ''}> ${officerName(o.id)}</label>`)}</div></div>
     <label class="check"><input type="checkbox" name="contributes" ${pre.contributes ? 'checked' : ''}> Counts towards the academic average (TRN-73)</label>
     <input type="hidden" name="resitOf" value="${pre.resitOf || ''}">`,
     submit: 'Schedule',

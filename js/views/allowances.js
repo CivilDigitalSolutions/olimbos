@@ -40,7 +40,7 @@ export function render(root, route) {
       <label>Month<select name="month">${options(months.map((m) => [m, fmtMonth(m)]), month)}</select></label>
       <label>Show<select name="show">${options([['eligible', 'Officers with an allowance status'], ['all', 'All officers, including not eligible']], show)}</select></label>
     </form>
-    <div class="table-wrap"><table class="tbl">
+    <div class="table-wrap" data-officer-search="Search officers"><table class="tbl">
       <thead><tr><th>Officer</th><th>Staff no</th><th>TACOS</th><th>Skills level</th><th class="num">Annual rate</th><th class="num">${fmtMonth(month)}</th><th class="num">Year to date</th><th>Status</th><th><span class="sr-only">Actions</span></th></tr></thead>
       <tbody>${rows.map(
         (r) => html`<tr><td>${r.o.civilian ? officerName(r.o.id) : html`<a href="#/officer/${r.o.id}">${officerName(r.o.id)}</a>`}</td><td class="mono">${r.o.staffNo}</td><td>${r.o.tacos}</td>

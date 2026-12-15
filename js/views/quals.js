@@ -40,12 +40,14 @@ export function render(root, route) {
             html`${certBadge(a.certificate)} ${a.certificate?.name ? html`<div class="small muted">${a.certificate.name}</div>` : ''}`,
             html`${a.certificate?.status === 'pending' && can(p, 'verifyCertificates') ? html`<button class="btn btn-sm" data-act="verify-cert" data-award="${a.id}">Verify</button> ` : ''}${can(p, 'approveQualifications') ? html`<button class="btn btn-sm btn-primary" data-act="decide-award" data-award="${a.id}">Approve…</button>` : html`<span class="small muted">Training Manager approves</span>`}`,
           ]),
+          { search: 'Search officers' },
         )}
       </section>
       <section class="card section"><h2>Certificates to verify</h2>
         ${table(
           ['Officer', 'Qualification', 'File', 'Uploaded', ''],
           certs.map((a) => [officerLink(a.officerId), qual(a.qualId).name, a.certificate.name, fmtDate(a.certificate.uploadedAt || a.awardDate), can(p, 'verifyCertificates') ? html`<button class="btn btn-sm" data-act="verify-cert" data-award="${a.id}">Verify</button>` : '']),
+          { search: 'Search officers' },
         )}
       </section>`;
   } else if (tab === 'expiry') {
@@ -64,6 +66,7 @@ export function render(root, route) {
             impacts.length ? html`${badge(`Level ${impacts.map((l) => l.level.n).join(', ')} no longer met`, 'bad')}` : html`<span class="muted small">None</span>`,
           ];
         }),
+        { search: 'Search officers' },
       )}</section>`;
   } else if (tab === 'catalogue') {
     body = html`<section class="card"><h2>Qualification catalogue ${phList('quals')}</h2>

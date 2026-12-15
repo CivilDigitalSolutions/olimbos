@@ -584,59 +584,77 @@ export function recordResult(examId, officerId, rawScore) {
 
 // ---------------------------------------------------------------- Onboarding a new joiner
 
+// Create one new joiner's records. Used by the onboarding wizard and the bulk upload.
+// newIntakes: joiners in one upload who ask for a new intake with the same start date share it.
+function createJoiner(d, newIntakes = new Map()) {
+  const oid = uid('o');
+  const civilian = d.rank === 'Staff';
+  const o = {
+    id: oid,
+    rank: d.rank,
+    name: d.name.trim(),
+    staffNo: d.staffNo.trim(),
+    tacos: d.tacos,
+    startDate: d.startDate,
+    probationCompleted: d.probation === 'completed' ? d.probationCompleted || d.startDate : null,
+    lineManagerId: d.lineManagerId || null,
+    team: d.team,
+    rotaOffset: Math.floor(Math.random() * 10),
+    rota: d.rota || 'shift',
+    civilian,
+    email: d.email.trim(),
+    status: 'Active',
+    onboardedAt: today(),
+  };
+  state.officers.push(o);
+  if (d.probation === 'probationer' && !civilian) {
+    let intakeId = d.intakeId;
+    if (intakeId === 'new' && newIntakes.has(d.startDate)) intakeId = newIntakes.get(d.startDate);
+    if (intakeId === 'new') {
+      const i = { id: uid('in'), ref: `INT-${d.startDate.slice(0, 4)}-${String(state.intakes.length + 1).padStart(2, '0')}`, startDate: d.startDate, endDate: addDays(addYears(d.startDate, Number(state.settings.eligibility.probationYears) || 2), -1), status: 'Active' };
+      state.intakes.push(i);
+      intakeId = i.id;
+      newIntakes.set(d.startDate, i.id);
+    }
+    addProbationer(oid, intakeId, d.startDate, d.tutorId, d.supervisorId);
+  }
+  for (const sid of d.sessions || []) {
+    const s = session(sid);
+    const e = { id: uid('en'), sessionId: sid, officerId: oid, status: 'booked', hours: 0, history: [{ date: today(), by: by(), text: 'Booked at onboarding' }] };
+    state.enrolments.push(e);
+    addTrainingDuties(s, oid, e.id);
+  }
+  for (const p of d.prior || []) {
+    const [qualId, date] = p;
+    const q = qual(qualId);
+    state.awards.push({ id: uid('aw'), officerId: oid, qualId, awardDate: date, expiryDate: q.validityMonths ? addDays(addMonths(date, q.validityMonths), -1) : null, source: { type: 'manual', evidence: 'Declared at onboarding (prior learning).' }, approval: 'pending', events: [], certificate: { name: null, status: 'missing' } });
+  }
+  let personaId = null;
+  if (d.role) {
+    personaId = uid('p-');
+    state.personas.push({ id: personaId, role: d.role, officerId: oid, custom: true });
+  }
+  notify({ to: oid, subject: `Welcome to ${state.settings.orgName}`, body: `Your training record has been set up. ${d.sessions?.length ? `You are booked on ${d.sessions.length} course session(s).` : ''}`, kind: 'info' });
+  if (o.lineManagerId) notify({ to: o.lineManagerId, subject: `New joiner: ${officerName(oid)}`, body: `Starts ${o.startDate} in ${o.team}.`, kind: 'info' });
+  return { officerId: oid, personaId };
+}
+
 export function onboard(d) {
+  return commit(() => createJoiner(d), { action: 'New joiner onboarded', detail: `${d.rank} ${d.name} (${d.staffNo})` });
+}
+
+/** Bulk upload: every row is created in one change, with one audit entry plus one per person. */
+export function onboardMany(rows, fileName) {
   return commit(
     () => {
-      const oid = uid('o');
-      const civilian = d.rank === 'Staff';
-      const o = {
-        id: oid,
-        rank: d.rank,
-        name: d.name.trim(),
-        staffNo: d.staffNo.trim(),
-        tacos: d.tacos,
-        startDate: d.startDate,
-        probationCompleted: d.probation === 'completed' ? d.probationCompleted || d.startDate : null,
-        lineManagerId: d.lineManagerId || null,
-        team: d.team,
-        rotaOffset: Math.floor(Math.random() * 10),
-        rota: d.rota || 'shift',
-        civilian,
-        email: d.email.trim(),
-        status: 'Active',
-        onboardedAt: today(),
-      };
-      state.officers.push(o);
-      if (d.probation === 'probationer' && !civilian) {
-        let intakeId = d.intakeId;
-        if (intakeId === 'new') {
-          const i = { id: uid('in'), ref: `INT-${d.startDate.slice(0, 4)}-${String(state.intakes.length + 1).padStart(2, '0')}`, startDate: d.startDate, endDate: addDays(addYears(d.startDate, Number(state.settings.eligibility.probationYears) || 2), -1), status: 'Active' };
-          state.intakes.push(i);
-          intakeId = i.id;
-        }
-        addProbationer(oid, intakeId, d.startDate, d.tutorId, d.supervisorId);
-      }
-      for (const sid of d.sessions || []) {
-        const s = session(sid);
-        const e = { id: uid('en'), sessionId: sid, officerId: oid, status: 'booked', hours: 0, history: [{ date: today(), by: by(), text: 'Booked at onboarding' }] };
-        state.enrolments.push(e);
-        addTrainingDuties(s, oid, e.id);
-      }
-      for (const p of d.prior || []) {
-        const [qualId, date] = p;
-        const q = qual(qualId);
-        state.awards.push({ id: uid('aw'), officerId: oid, qualId, awardDate: date, expiryDate: q.validityMonths ? addDays(addMonths(date, q.validityMonths), -1) : null, source: { type: 'manual', evidence: 'Declared at onboarding (prior learning).' }, approval: 'pending', events: [], certificate: { name: null, status: 'missing' } });
-      }
-      let personaId = null;
-      if (d.role) {
-        personaId = uid('p-');
-        state.personas.push({ id: personaId, role: d.role, officerId: oid, custom: true });
-      }
-      notify({ to: oid, subject: `Welcome to ${state.settings.orgName}`, body: `Your training record has been set up. ${d.sessions?.length ? `You are booked on ${d.sessions.length} course session(s).` : ''}`, kind: 'info' });
-      if (o.lineManagerId) notify({ to: o.lineManagerId, subject: `New joiner: ${officerName(oid)}`, body: `Starts ${o.startDate} in ${o.team}.`, kind: 'info' });
-      return { officerId: oid, personaId };
+      const newIntakes = new Map();
+      return rows.map((d) => {
+        const r = createJoiner(d, newIntakes);
+        state.audit.unshift({ id: uid('au'), at: `${today()}T${new Date().toTimeString().slice(0, 8)}`, by: by(), role: persona().role, action: 'New joiner onboarded', detail: `${d.rank} ${d.name} (${d.staffNo}), from bulk upload` });
+        return r;
+      });
     },
-    { action: 'New joiner onboarded', detail: `${d.rank} ${d.name} (${d.staffNo})` },
+    { action: 'Bulk upload of new joiners', detail: `${rows.length} record${rows.length === 1 ? '' : 's'} from ${fileName || 'a file'}` },
   );
 }
 

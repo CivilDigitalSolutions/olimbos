@@ -1,6 +1,6 @@
 // Courses (TRN-04 to 07), sessions and enrolment (TRN-76 to 83), evaluation statistics (TRN-18).
 import { state, today, persona, officerName, officer, commit, uid } from '../store.js';
-import { html, badge, fmtDate, money, options, field, dialog, toast, table, empty, $, $$, raw, ph, phList } from '../util.js';
+import { html, badge, fmtDate, money, options, field, dialog, toast, table, empty, $, $$, raw, ph, phList, liveFilter } from '../util.js';
 import { can, visibleOfficerIds } from '../access.js';
 import { course, session, qual, awardsOf } from '../model.js';
 import { placesLeft, missingPrerequisites, sessionDays } from '../engine/scheduling.js';
@@ -91,15 +91,9 @@ function renderList(root, route) {
           }),
         )}
   `);
-  const f = $('#f', root);
-  f.addEventListener('submit', (e) => e.preventDefault());
-  f.addEventListener('input', () => {
-    const active = document.activeElement?.name;
-    const query = Object.fromEntries([...new FormData(f)].filter(([, v]) => v));
+  liveFilter($('#f', root), (query) => {
     history.replaceState(null, '', `#/courses?${qs(query)}`);
     renderList(root, { ...route, query });
-    const el = active && $(`[name=${active}]`, root);
-    el?.focus();
   });
   bindCommon(root, { 'new-course': () => courseDialog(), 'new-session': () => sessionDialog() });
 }
@@ -266,6 +260,7 @@ function renderSession(root, id) {
               ${(manage || e.officerId === p.officerId) && e.status === 'booked' ? html`<button class="btn btn-sm" data-act="cancel-enrolment" data-enrolment="${e.id}">Cancel</button>` : ''}
               <details><summary class="small">History</summary><ul class="small">${e.history.map((h) => html`<li>${fmtDate(h.date)} · ${h.text} <span class="muted">(${officerName(h.by)})</span></li>`)}</ul></details>`,
           ]),
+          { search: 'Search attendees' },
         )}
         ${manage ? '' : html`<p class="hint section">You can see only yourself and officers you are responsible for.</p>`}
       </section>
@@ -359,7 +354,7 @@ function enrolDialog(s, fixed) {
       ${fixed
         ? html`<input type="hidden" name="ids" value="${fixed[0]}">`
         : html`<div class="row" style="margin-bottom:8px"><span class="small muted">Select a whole team:</span>${teams.map((t) => html`<button type="button" class="btn btn-sm" data-team-pick="${t}">${t}</button>`)}</div>
-          <div class="checks-box" style="max-height:260px">${candidates.map(row)}</div>`}
+          <div class="checks-box" style="max-height:260px" data-officer-search="Search officers">${candidates.map(row)}</div>`}
       <div id="checks" class="section" aria-live="polite"></div>`,
     submit: 'Confirm booking',
     onSubmit: (d) => {

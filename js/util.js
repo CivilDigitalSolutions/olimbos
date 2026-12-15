@@ -119,6 +119,7 @@ export function dialog({ title, body, submit = 'Save', cancel = 'Cancel', onSubm
     }
     if (r !== false) close();
   });
+  enhanceSearch(dlg);
   dlg.showModal();
   const first = form.querySelector('.dlg-body input:not([type=hidden]), .dlg-body select, .dlg-body textarea');
   (first || form.querySelector('[type=submit]'))?.focus();
@@ -166,8 +167,8 @@ export function download(bytes, name, type) {
   setTimeout(() => URL.revokeObjectURL(a.href), 5000);
 }
 
-export function table(headers, rows, { cls = '', caption } = {}) {
-  return html`<div class="table-wrap"><table class="tbl ${cls}">
+export function table(headers, rows, { cls = '', caption, search } = {}) {
+  return html`<div class="table-wrap" ${search ? raw(`data-officer-search="${esc(search === true ? 'Search officers' : search)}"`) : ''}><table class="tbl ${cls}">
     ${caption ? html`<caption>${caption}</caption>` : ''}
     <thead><tr>${headers.map((h) => html`<th scope="col">${h === '' ? html`<span class="sr-only">Actions</span>` : h}</th>`)}</tr></thead>
     <tbody>${rows.length ? rows.map((r) => html`<tr>${r.map((c) => html`<td>${c}</td>`)}</tr>`) : html`<tr><td colspan="${headers.length}" class="empty">Nothing to show</td></tr>`}</tbody>
@@ -181,4 +182,71 @@ export function initials(name) {
     .join('')
     .slice(0, 2)
     .toUpperCase();
+}
+
+// Filters that redraw the list as you type. Redrawing replaces the inputs, so put the focus and the
+// text cursor back where they were (otherwise the cursor jumps to the start and typing comes out backwards).
+export function liveFilter(form, redraw) {
+  form.addEventListener('submit', (e) => e.preventDefault());
+  form.addEventListener('input', () => {
+    const a = document.activeElement;
+    const name = a?.name;
+    let sel = null;
+    try { sel = a && a.selectionStart != null ? [a.selectionStart, a.selectionEnd] : null; } catch { sel = null; }
+    redraw(Object.fromEntries([...new FormData(form)].filter(([, v]) => v)));
+    const el = name && document.querySelector(`#${CSS.escape(form.id)} [name="${CSS.escape(name)}"]`);
+    if (!el) return;
+    el.focus();
+    if (sel) try { el.setSelectionRange(...sel); } catch { /* date and select inputs have no text cursor */ }
+  });
+}
+
+// Search box for any list of officers: mark the list with data-officer-search="Label" and its rows are
+// filtered as you type (table rows, checkbox labels, or anything marked data-row). The text typed is kept
+// when the screen is redrawn, for example after approving something in the list.
+const searchMemory = new Map();
+export function enhanceSearch(root = document) {
+  $$('[data-officer-search]', root).forEach((list, i) => {
+    if (list.dataset.searchReady) return;
+    list.dataset.searchReady = '1';
+    const rows = () => {
+      const marked = $$('[data-row]', list);
+      if (marked.length) return marked;
+      const tr = $$('tbody > tr', list).filter((r) => !r.querySelector('td.empty'));
+      return tr.length ? tr : $$('label.check', list);
+    };
+    if (rows().length < 2) return;
+    const inDialog = !!list.closest('dialog');
+    const key = `${inDialog ? 'dlg' : location.hash.split('?')[0]}#${i}`;
+    const id = `search-${inDialog ? 'd' : 'v'}${i}`;
+    const box = document.createElement('div');
+    box.className = 'list-search';
+    box.innerHTML = String(html`<label for="${id}">${list.dataset.officerSearch}</label>
+      <input type="search" id="${id}" placeholder="Name, staff number or team" autocomplete="off">
+      <span class="small muted" aria-live="polite"></span>`);
+    list.before(box);
+    const input = box.querySelector('input');
+    const count = box.querySelector('span');
+    const apply = () => {
+      const words = input.value.toLowerCase().trim().split(/\s+/).filter(Boolean);
+      let shown = 0;
+      const all = rows();
+      for (const r of all) {
+        const hit = words.every((w) => r.textContent.toLowerCase().includes(w));
+        r.hidden = !hit;
+        if (hit) shown++;
+      }
+      // Hide group headings whose people are all filtered out
+      $$('[data-search-group]', list).forEach((g) => (g.hidden = !$$('[data-row]', g).some((r) => !r.hidden)));
+      count.textContent = words.length ? `${shown} of ${all.length} shown` : '';
+      if (!inDialog) searchMemory.set(key, input.value);
+    };
+    input.addEventListener('input', apply);
+    // Enter in a dialog search must not submit the dialog
+    input.addEventListener('keydown', (e) => e.key === 'Enter' && e.preventDefault());
+    if (!inDialog && searchMemory.get(key)) {
+      input.value = searchMemory.get(key);
+      apply();
+    }
+  });
 }
