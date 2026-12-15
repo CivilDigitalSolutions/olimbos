@@ -2,7 +2,7 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { startServer, launch, openApp, asPersona, go, text } from './helpers.mjs';
+import { startServer, launch, openApp, asPersona, go, text, waitText } from './helpers.mjs';
 
 let server, browser;
 before(async () => {
@@ -56,7 +56,7 @@ test('changing a placeholder rule updates allowances everywhere', async () => {
   await go(page, 'allowances');
   const after = await page.locator('tfoot td.num').innerText();
   assert.notEqual(before, after);
-  assert.match(await text(page), /each approved qualification/);
+  await waitText(page, /each approved qualification/);
   // confirming a rule removes its placeholder tag
   await go(page, 'settings');
   await page.check('[data-confirm="allowance.basis"]');
@@ -92,16 +92,16 @@ test('onboarding a new probationer creates their record, PDP and bookings, and t
   await page.waitForSelector('[data-switch]');
   await page.click('[data-switch]');
   await page.waitForFunction(() => location.hash === '#/home');
-  assert.match(await page.locator('#persona option:checked').innerText(), /Sam Rivers/);
-  assert.match(await text(page), /Good (morning|afternoon|evening), Sam/);
+  await waitText(page, /Sam Rivers/, '#persona option:checked');
+  await waitText(page, /Good (morning|afternoon|evening), Sam/);
   await page.click('nav.tabs a:has-text("My PDP")');
   await page.waitForSelector('h1:has-text("My PDP")');
   await go(page, 'inbox');
-  assert.match(await text(page), /Welcome to Demo Police Service/);
+  await waitText(page, /Welcome to Demo Police Service/);
   // the Training Manager sees them in the audit log
   await asPersona(page, 'p-tm');
   await go(page, 'settings/data');
-  assert.match(await text(page), /New joiner onboarded/);
+  await waitText(page, /New joiner onboarded/);
   assert.deepEqual(page.errors, []);
 });
 
@@ -114,7 +114,7 @@ test('booking checks clashes and writes training duties', async () => {
   assert.match(await page.locator('#checks').innerText(), /PC Sam Patel/);
   await page.click('dialog button[type=submit]');
   await page.waitForSelector('dialog', { state: 'detached' });
-  assert.match(await text(page), /PC Sam Patel[\s\S]*Booked/);
+  await waitText(page, /PC Sam Patel[\s\S]*Booked/);
   await go(page, 'officer/o3');
   assert.match(await page.locator('.duties').innerText(), /TRG/);
   assert.deepEqual(page.errors, []);
@@ -137,7 +137,7 @@ test('PDP evidence: submit, assess, sign off and approve progression', async () 
   await page.click('#task-AP-02 [data-act=signoff]');
   await page.click('dialog button[type=submit]');
   await page.waitForSelector('dialog', { state: 'detached' });
-  assert.match(await page.locator('#task-AP-02 summary').innerText(), /Competent/);
+  await waitText(page, /Competent/, '#task-AP-02 summary');
   // progression stays blocked while requirements are outstanding
   await asPersona(page, 'p-tm');
   await go(page, 'pdp/o2');
@@ -150,13 +150,13 @@ test('approving a level, then a qualification, from the Training Manager queue',
   await page.click('[data-act=approve-level]');
   await page.click('dialog button[type=submit]');
   await page.waitForSelector('dialog', { state: 'detached' });
-  assert.match(await text(page), /Current: Level 2/);
+  await waitText(page, /Current: Level 2/);
   await go(page, 'quals');
   const before = await page.locator('[data-act=decide-award]').count();
   await page.locator('[data-act=decide-award]').first().click();
   await page.click('dialog button[type=submit]');
   await page.waitForSelector('dialog', { state: 'detached' });
-  assert.equal(await page.locator('[data-act=decide-award]').count(), before - 1);
+  await page.waitForFunction((n) => document.querySelectorAll('[data-act=decide-award]').length === n, before - 1);
   assert.deepEqual(page.errors, []);
 });
 

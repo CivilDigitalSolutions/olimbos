@@ -101,16 +101,22 @@ export async function rerender({ keepScroll = true } = {}) {
   const key = location.hash;
   const scroll = keepScroll && key === lastRouteKey ? window.scrollY : 0;
   const focusId = document.activeElement?.id;
-  renderShell();
-  const view = $('#view');
   const loader = views[route.name];
   if (!loader) {
     location.replace('#/home');
     return;
   }
+  // Load the screen first, then draw the shell and the screen together, so the page never shows empty
+  let mod;
   try {
-    const mod = await loader();
-    if (t !== token) return;
+    mod = await loader();
+  } catch (e) {
+    mod = { render: () => { throw e; } };
+  }
+  if (t !== token) return;
+  renderShell();
+  const view = $('#view');
+  try {
     const container = document.createElement('div');
     view.innerHTML = '';
     view.append(container);
@@ -128,6 +134,7 @@ export async function rerender({ keepScroll = true } = {}) {
     if (focusId) document.getElementById(focusId)?.focus({ preventScroll: true });
   }
   lastRouteKey = key;
+  document.body.dataset.rendered = `${key}|${t}`;
 }
 
 function boot() {

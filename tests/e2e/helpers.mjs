@@ -46,8 +46,13 @@ export async function asPersona(page, id) {
 
 export async function go(page, route) {
   await page.evaluate((r) => (location.hash = `#/${r}`), route);
-  await page.waitForFunction((r) => location.hash === `#/${r}` && document.querySelector('#view > div'), route);
-  await page.waitForTimeout(50);
+  await page.waitForFunction((r) => (document.body.dataset.rendered || '').startsWith(`#/${r}|`), route);
 }
 
 export const text = (page, sel = '#view') => page.locator(sel).innerText();
+
+/** Wait until the page shows text matching re (the app redraws after every change). */
+export async function waitText(page, re, sel = '#view') {
+  await page.waitForFunction(([src, flags, s]) => new RegExp(src, flags).test(document.querySelector(s)?.innerText || ''), [re.source, re.flags, sel]);
+  return page.locator(sel).innerText();
+}
