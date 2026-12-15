@@ -23,12 +23,24 @@ function mergeDefaults(target, defaults) {
   }
 }
 
+// Bring data saved by an earlier version of the demo up to date.
+function migrate(st) {
+  st.actings ??= [];
+  for (const o of st.officers) {
+    // Staff saved before staff had bands and a probation status: treat them as substantive
+    if (!o.civilian || o.band !== undefined) continue;
+    o.band = 'Band C';
+    o.probationCompleted ??= o.startDate;
+  }
+}
+
 export function load() {
   try {
     const raw = localStorage.getItem(KEY);
     if (raw) {
       state = JSON.parse(raw);
       mergeDefaults(state.settings, DEFAULT_SETTINGS);
+      migrate(state);
     }
   } catch {
     state = null;

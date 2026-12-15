@@ -25,6 +25,9 @@ const SCREENS = [
   ['p-tm', 'home'],
   ['p-tm', 'officer/o12'],
   ['p-tm', 'officers'],
+  ['p-tm', 'officer/o19'],
+  ['p-tm', 'officer/o5'],
+  ['p-tt', 'me'],
   ['p-tm', 'pdp?tab=queue'],
   ['p-tm', 'courses'],
   ['p-tm', 'session/s1'],
@@ -59,7 +62,7 @@ test('no accessibility problems with dark mode chosen in Settings, and a checked
   assert.deepEqual(await violations(page), [], 'settings, dark chosen');
   await go(page, 'settings/onboard?mode=bulk');
   await page.getByRole('button', { name: 'Try a sample file' }).click();
-  await page.waitForSelector('text=6 ready');
+  await page.waitForSelector('text=7 ready');
   assert.deepEqual(await violations(page), [], 'bulk upload check');
   await go(page, 'home');
   assert.deepEqual(await violations(page), [], 'home, dark chosen');

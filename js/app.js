@@ -26,12 +26,11 @@ const views = {
 };
 
 export function navItems(p) {
-  const sworn = !me()?.civilian;
   const r = p.role;
-  const items = [['home', 'Home']];
-  if (sworn && r !== 'civhr') items.push(['me', 'My record']);
+  // Everyone, officer or police staff, has their own record
+  const items = [['home', 'Home'], ['me', 'My record']];
   if (r === 'probationer') items.push([`pdp/${p.officerId}`, 'My PDP']);
-  if (['supervisor', 'trainingManager', 'trainingTeam', 'admin', 'civhr'].includes(r)) items.push(['officers', r === 'supervisor' ? 'My team' : 'Officers']);
+  if (['supervisor', 'trainingManager', 'trainingTeam', 'admin', 'civhr'].includes(r)) items.push(['officers', r === 'supervisor' ? 'My team' : r === 'civhr' ? 'Officers' : 'People']);
   if (['tutor', 'supervisor', 'trainingManager', 'trainingTeam', 'admin'].includes(r)) items.push(['pdp', r === 'tutor' ? 'My probationers' : 'PDP']);
   if (r !== 'civhr') items.push(['courses', 'Courses']);
   if (can(p, 'approveQualifications') || can(p, 'verifyCertificates') || r === 'admin') items.push(['quals', 'Qualifications']);

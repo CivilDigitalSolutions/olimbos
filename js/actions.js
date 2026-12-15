@@ -597,6 +597,7 @@ function createJoiner(d, newIntakes = new Map()) {
     tacos: d.tacos,
     startDate: d.startDate,
     probationCompleted: d.probation === 'completed' ? d.probationCompleted || d.startDate : null,
+    ...(d.rank === 'Staff' ? { band: d.band || 'Band A' } : {}),
     lineManagerId: d.lineManagerId || null,
     team: d.team,
     rotaOffset: Math.floor(Math.random() * 10),
@@ -655,6 +656,47 @@ export function onboardMany(rows, fileName) {
       });
     },
     { action: 'Bulk upload of new joiners', detail: `${rows.length} record${rows.length === 1 ? '' : 's'} from ${fileName || 'a file'}` },
+  );
+}
+
+// ------------------------------------------------------------------ People: acting up and staff probation
+
+/** Record a period of acting up into a higher rank (officers) or band (staff). */
+export function recordActing({ officerId, grade, from, to, reason }) {
+  return commit(
+    () => {
+      const a = { id: uid('ac'), officerId, grade, from, to: to || null, reason: reason.trim(), approvedBy: by(), recordedOn: today(), endedEarly: null };
+      state.actings.push(a);
+      notify({ to: officerId, subject: `Acting ${grade}`, body: `You are recorded as acting ${grade} from ${from}${to ? ` to ${to}` : ' until further notice'}.`, kind: 'info' });
+      const lm = officer(officerId)?.lineManagerId;
+      if (lm) notify({ to: lm, subject: `${officerName(officerId)} acting ${grade}`, body: `From ${from}${to ? ` to ${to}` : ' (open-ended)'}. ${a.reason}`, kind: 'info' });
+      return a;
+    },
+    { action: 'Acting up recorded', detail: `${officerName(officerId)}: acting ${grade} from ${from}${to ? ` to ${to}` : ', open-ended'}` },
+  );
+}
+
+/** End an acting-up period on a date (the last day acting). The original planned end is kept. */
+export function endActing(id, date, note) {
+  commit(
+    () => {
+      const a = state.actings.find((x) => x.id === id);
+      a.endedEarly = date;
+      a.endNote = note || '';
+      notify({ to: a.officerId, subject: `Acting ${a.grade} ends`, body: `Your acting ${a.grade} period ends on ${date}.`, kind: 'info' });
+    },
+    { action: 'Acting up ended', detail: `${officerName(state.actings.find((x) => x.id === id).officerId)}: last day ${date}` },
+  );
+}
+
+/** Police staff: confirm probation is complete, making them substantive. */
+export function confirmStaffProbation(officerId, date) {
+  commit(
+    () => {
+      officer(officerId).probationCompleted = date;
+      notify({ to: officerId, subject: 'Probation complete', body: `Your probation was confirmed as complete on ${date}.`, kind: 'info' });
+    },
+    { action: 'Staff probation confirmed', detail: `${officerName(officerId)}: substantive from ${date}` },
   );
 }
 

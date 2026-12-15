@@ -24,6 +24,9 @@ const ACTIONS = {
   recordBoardDecisions: ['trainingManager'],
   referToBoard: ['supervisor', 'trainingManager', 'trainingTeam'],
   manageBudget: ['trainingManager'],
+  // people (placeholders: in production these may sit with HR / Workforce Planning)
+  manageActing: ['trainingManager', 'admin'],
+  confirmStaffProbation: ['trainingManager', 'trainingTeam', 'supervisor'], // TM, or the person's own line manager
   // PDP
   manageIntakes: ['trainingManager', 'trainingTeam'],
   assessEvidence: ['tutor', 'supervisor', 'trainingTeam'],

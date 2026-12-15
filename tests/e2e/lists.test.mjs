@@ -45,8 +45,9 @@ test('lists of officers have a search box that filters them', async () => {
   await go(page, 'session/s1');
   await page.getByRole('button', { name: /Book officers|Enrol/ }).first().click();
   const dlg = page.locator('dialog[open]');
-  await dlg.getByLabel('Search officers').fill('patel');
+  await dlg.getByLabel('Search people').fill('patel');
   assert.equal(await dlg.locator('label.check:visible').count(), 1);
+  await dlg.getByRole('button', { name: 'Cancel' }).click();
   await go(page, 'settings/users');
   await page.getByLabel('Search people').fill('quinn');
   assert.ok((await page.locator('.persona:visible').count()) >= 1);
@@ -108,7 +109,7 @@ test('bulk upload: check a CSV file, then create the good rows', async () => {
   // The sample file works too
   await page.getByRole('button', { name: 'Upload another file' }).click();
   await page.getByRole('button', { name: 'Try a sample file' }).click();
-  t = await waitText(page, /6 ready/);
+  t = await waitText(page, /7 ready/);
   assert.match(t, /2 with problems/);
   assert.deepEqual(page.errors, []);
 });

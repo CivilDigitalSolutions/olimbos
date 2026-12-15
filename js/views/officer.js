@@ -1,8 +1,10 @@
-// One officer's record (TRN-34): profile, skills matrix, allowance, qualifications, training, duties.
+// One person's record (TRN-34), officer or police staff: profile, status, acting up, skills matrix, allowance, qualifications, training, duties.
 import { state, today, officer, officerName, persona } from '../store.js';
-import { html, badge, fmtDate, money, table, empty, ph } from '../util.js';
+import { html, badge, fmtDate, money, table, empty, ph, phList, dialog, toast, field, options, confirmDialog } from '../util.js';
 import { can, canSee } from '../access.js';
-import { qual, course, session, awardsOf, probationerOf, currentStage, lineManagerOf, isProbationer } from '../model.js';
+import { qual, course, session, awardsOf, probationerOf, currentStage, lineManagerOf, isProbationer, serviceStatus, staffProbationEnd, gradeOf, actingsOf, actingOn, actingEnd, actingNeedsReview } from '../model.js';
+import { gradesAbove } from '../defaults.js';
+import * as A from '../actions.js';
 import { awardStatus } from '../engine/quals.js';
 import { ATTENDANCE } from '../actions.js';
 import { officerLink, qualBadge, certBadge, dutiesStrip, skillsMatrix, allowancePanel } from './parts.js';
@@ -21,7 +23,8 @@ export function render(root, route) {
     return;
   }
   const self = id === p.officerId;
-  const civhr = p.role === 'civhr';
+  const self0 = id === p.officerId;
+  const civhr = p.role === 'civhr' && !self0;
   const staff = ['trainingManager', 'trainingTeam', 'admin'].includes(p.role);
   const prob = probationerOf(id);
   const lm = lineManagerOf(id);
@@ -60,15 +63,49 @@ export function render(root, route) {
 
   const evalDue = enrols.filter(({ e, s }) => self && e.status === 'completed' && !e.evaluated && course(s.courseId).requiresEvaluation && !state.evaluations.some((v) => v.enrolmentId === e.id) && s.end > addMonthsBack());
 
+  // Status: everyone is Substantive or a Probationer. Officers on probation follow the PDP; staff probation is confirmed by a manager.
+  const status = serviceStatus(o);
+  const canConfirm = o.civilian && status === 'probationer' && can(p, 'confirmStaffProbation') && (p.role === 'trainingManager' || o.lineManagerId === p.officerId);
+  const probEnd = o.civilian ? staffProbationEnd(o) : null;
+  const statusLine =
+    status === 'substantive'
+      ? html`${badge('Status: Substantive', 'ok')} <span class="small muted">probation completed ${fmtDate(o.probationCompleted)}</span>`
+      : prob && !prob.outcome
+        ? html`${badge('Status: Probationer', 'info')} <a href="#/pdp/${id}">${currentStage(prob)?.name} stage · open PDP</a>`
+        : o.civilian
+          ? html`${badge('Status: Probationer', 'info')} <span class="small muted">probation ends ${fmtDate(probEnd)} ${ph('staff.probationMonths')}</span>
+            ${probEnd < today() ? badge('Probation end date passed: confirm or extend', 'warn') : ''}
+            ${canConfirm ? html`<button class="btn btn-sm" data-act="confirm-staff-prob">Confirm probation complete</button>` : ''}`
+          : badge('Status: Probationer', 'info');
+
+  // Acting up into a higher rank or band
+  const acting = actingOn(id);
+  const actings = actingsOf(id);
+  const canAct = can(p, 'manageActing');
+  const above = gradesAbove(o);
+  const actingRows = actings.map((a) => {
+    const end = actingEnd(a);
+    const st = a.from > today() ? ['Planned', 'info'] : end && end < today() ? [a.endedEarly ? 'Ended early' : 'Ended', 'neutral'] : ['Current', 'ok'];
+    return [
+      html`<strong>Acting ${a.grade}</strong>`,
+      html`<span class="nowrap">${fmtDate(a.from)} – ${end ? fmtDate(end) : 'open-ended'}</span>${a.endedEarly && a.to ? html`<div class="small muted">planned to ${fmtDate(a.to)}</div>` : ''}`,
+      html`<div style="min-width:180px">${a.reason}${a.endNote ? html`<div class="small muted">Ended: ${a.endNote}</div>` : ''}</div>`,
+      html`${officerName(a.approvedBy)}<div class="small muted">recorded ${fmtDate(a.recordedOn)}</div>`,
+      html`${badge(...st)} ${st[0] !== 'Ended' && st[0] !== 'Ended early' && actingNeedsReview(a) ? badge(`Over ${state.settings.actingUp.reviewAfterMonths} months: review`, 'warn') : ''}`,
+      canAct && st[0] !== 'Ended' && st[0] !== 'Ended early' ? html`<button class="btn btn-sm" data-act="end-acting" data-id="${a.id}">End</button>` : '',
+    ];
+  });
+
   root.innerHTML = String(html`
     <div class="page-head">
       <div>
-        ${self ? '' : html`<div class="crumbs"><a href="#/officers">Officers</a> ›</div>`}
+        ${self ? '' : html`<div class="crumbs"><a href="#/officers">People</a> ›</div>`}
         <h1>${officerName(id)}${self ? ' (you)' : ''}</h1>
-        <div class="muted">${o.staffNo} · ${o.team} · ${o.tacos} TACOS ${ph('eligibility.eligibleTacos')} · Joined ${fmtDate(o.startDate)}${lm ? html` · Line manager ${officerLink(lm.id)}` : ''}</div>
+        <div class="muted">${o.civilian ? html`Police staff · ${gradeOf(o)} ${phList('bands')}` : 'Police officer'} · ${o.staffNo} · ${o.team}${o.civilian ? '' : html` · ${o.tacos} TACOS ${ph('eligibility.eligibleTacos')}`} · Joined ${fmtDate(o.startDate)}${lm ? html` · Line manager ${officerLink(lm.id)}` : ''}</div>
         <div class="row" style="margin-top:6px">
           ${o.status !== 'Active' ? badge(o.status, 'bad') : ''}
-          ${o.civilian ? badge('Civilian staff', 'neutral') : prob && !prob.outcome ? html`${badge('Status: Probationer', 'info')} <a href="#/pdp/${id}">${currentStage(prob)?.name} stage · open PDP</a>` : o.probationCompleted ? html`${badge('Status: Substantive', 'ok')} <span class="small muted">probation completed ${fmtDate(o.probationCompleted)}</span>` : badge('Status: Probationer', 'info')}
+          ${statusLine}
+          ${acting ? html`${badge(`Acting ${acting.grade}${actingEnd(acting) ? ` until ${fmtDate(actingEnd(acting))}` : ', open-ended'}`, 'info')}` : ''}
           ${o.onboardedAt ? badge(`Onboarded ${fmtDate(o.onboardedAt)}`, 'neutral') : ''}
         </div>
       </div>
@@ -81,10 +118,19 @@ export function render(root, route) {
     ${evalDue.length ? html`<div class="alert alert-info"><div><strong>Evaluation needed.</strong> ${evalDue.map(({ e, s }) => html`${course(s.courseId).name} <button class="btn btn-sm" data-act="evaluate" data-enrolment="${e.id}">Evaluate now</button> `)}</div></div>` : ''}
 
     <div class="grid">
-      ${!o.civilian
-        ? html`<section class="card" aria-labelledby="h-skills"><h2 id="h-skills">Skills matrix</h2>${skillsMatrix(id, { actions: !civhr })}</section>`
+      ${actings.length || canAct
+        ? html`<section class="card" aria-labelledby="h-acting"><h2 id="h-acting"><span>Acting up <span class="muted small">temporary ${o.civilian ? 'higher band' : 'higher rank'}</span></span>
+            ${canAct && above.length ? html`<button class="btn btn-sm" data-act="record-acting">Record acting up</button>` : ''}</h2>
+          ${actings.length
+            ? table(['Acting as', 'Dates', 'Reason', 'Approved by', 'Status', ''], actingRows)
+            : html`<p class="muted">No acting up recorded.</p>`}
+          ${!o.civilian ? html`<p class="hint">While acting up, the skills allowance ${state.settings.actingUp.allowanceDuringActing === 'suspend' ? 'is paused' : 'keeps being paid at the substantive level'} ${ph('actingUp.allowanceDuringActing')}. The skills matrix stays on the substantive rank.</p>` : ''}
+        </section>`
         : ''}
-      <section class="card" aria-labelledby="h-allow"><h2 id="h-allow">Skills allowance</h2>${allowancePanel(id)}</section>
+      ${!o.civilian
+        ? html`<section class="card" aria-labelledby="h-skills"><h2 id="h-skills">Skills matrix</h2>${skillsMatrix(id, { actions: !civhr })}</section>
+      <section class="card" aria-labelledby="h-allow"><h2 id="h-allow">Skills allowance</h2>${allowancePanel(id)}</section>`
+        : ''}
       ${civhr
         ? ''
         : html`
@@ -114,7 +160,49 @@ export function render(root, route) {
       <section class="card" aria-labelledby="h-duties"><h2 id="h-duties">Duties: next 14 days</h2>${dutiesStrip(id)}</section>`}
     </div>
   `);
-  bindCommon(root);
+  bindCommon(root, {
+    'record-acting': () =>
+      dialog({
+        title: `Record acting up: ${officerName(id)}`,
+        body: html`<p class="hint">Substantive ${o.civilian ? 'band' : 'rank'}: <strong>${gradeOf(o)}</strong>. Acting up does not change it.</p>
+          <div class="form-grid">
+            ${field(`Acting ${o.civilian ? 'band' : 'rank'}`, html`<select name="grade" required>${options(above.map((g) => [g, g]))}</select>`)}
+            ${field('From', html`<input type="date" name="from" required value="${today()}">`)}
+            ${field('To', html`<input type="date" name="to">`, 'Leave blank if open-ended')}
+          </div>
+          ${field('Reason', html`<input name="reason" required placeholder="For example: covering a vacancy, leave or secondment">`)}`,
+        submit: 'Record',
+        onSubmit: (d) => {
+          if (d.to && d.to < d.from) return 'The end date is before the start date.';
+          const overlap = actings.find((a) => a.from <= (d.to || '9999-12-31') && (!actingEnd(a) || actingEnd(a) >= d.from));
+          if (overlap) return `This overlaps acting ${overlap.grade} from ${fmtDate(overlap.from)}. End that period first.`;
+          A.recordActing({ officerId: id, ...d });
+          toast(`Acting ${d.grade} recorded`);
+        },
+      }),
+    'end-acting': (b) => {
+      const a = actings.find((x) => x.id === b.dataset.id);
+      dialog({
+        title: `End acting ${a.grade}`,
+        body: html`${field('Last day acting', html`<input type="date" name="date" required value="${today() < a.from ? a.from : today()}" min="${a.from}">`)}${field('Note', html`<input name="note" placeholder="For example: post filled">`)}`,
+        submit: 'End acting up',
+        onSubmit: (d) => {
+          A.endActing(a.id, d.date, d.note);
+          toast('Acting up ended');
+        },
+      });
+    },
+    'confirm-staff-prob': () =>
+      dialog({
+        title: `Confirm probation complete: ${officerName(id)}`,
+        body: html`<p>${officerName(id)} becomes <strong>Substantive</strong>. Expected end of probation: ${fmtDate(probEnd)}.</p>${field('Date probation completed', html`<input type="date" name="date" required value="${today()}">`)}`,
+        submit: 'Confirm',
+        onSubmit: (d) => {
+          A.confirmStaffProbation(id, d.date);
+          toast('Probation confirmed');
+        },
+      }),
+  });
 }
 
 function addOne(d) {

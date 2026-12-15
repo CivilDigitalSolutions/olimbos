@@ -1,9 +1,9 @@
 // Skills allowances across the organisation and the CivHR Excel export (TRN-28 to 32, 37, 40).
-import { state, today, persona, officerName, log, save } from '../store.js';
+import { state, today, persona, officerName, officer, log, save } from '../store.js';
 import { html, badge, fmtMonth, money, options, dialog, download, toast, ph, $ } from '../util.js';
 import { can } from '../access.js';
-import { allowanceOf, skillsOf } from '../model.js';
-import { fyStart, monthEnd, addMonths, monthStart } from '../engine/dates.js';
+import { allowanceOf, skillsOf, actingEnd, gradeOf } from '../model.js';
+import { fyStart, monthEnd, addMonths, monthStart, addDays, diffDays } from '../engine/dates.js';
 import { levelName } from '../engine/skills.js';
 import { buildXlsx } from '../xlsx.js';
 import { allowanceBadge, allowancePanel, ALLOWANCE_STATE } from './parts.js';
@@ -60,14 +60,14 @@ export function render(root, route) {
       dialog({ title: `Allowance: ${officerName(b.dataset.officer)}`, wide: true, body: allowancePanel(b.dataset.officer), submit: null, cancel: 'Close' });
     },
     export: () => {
-      const header = ['Staff number', 'Name', 'Rank', 'TACOS', 'Skills level', 'Annual rate', `Amount ${fmtMonth(month)}`, 'Year to date', 'Days paid', 'Days suspended', 'Status', 'Notes'];
+      const header = ['Staff number', 'Name', 'Rank', 'TACOS', 'Skills level', 'Annual rate', `Amount ${fmtMonth(month)}`, 'Year to date', 'Days paid', 'Days suspended', 'Days paused (acting up)', 'Status', 'Notes'];
       const data = state.officers
         .filter((o) => !o.civilian)
         .map((o) => {
           const a = allowanceOf(o.id, from, to);
           const m = a.months.find((x) => x.month === month) || {};
           const sk = skillsOf(o.id, to);
-          return [o.staffNo, o.name, o.rank, o.tacos, sk ? sk.current : '', a.annualNow || 0, m.amount || 0, m.periodToDate || 0, m.paidDays || 0, m.suspendedDays || 0, ALLOWANCE_STATE[a.status.state]?.[0] || a.status.state, a.status.reason];
+          return [o.staffNo, o.name, o.rank, o.tacos, sk ? sk.current : '', a.annualNow || 0, m.amount || 0, m.periodToDate || 0, m.paidDays || 0, m.suspendedDays || 0, m.actingDays || 0, ALLOWANCE_STATE[a.status.state]?.[0] || a.status.state, a.status.reason];
         });
       const rules = [
         ['Rule', 'Value', 'Status'],
@@ -77,10 +77,25 @@ export function render(root, route) {
         ['Cap period', state.settings.allowance.capPeriod, state.confirmed['allowance.capPeriod'] ? 'Confirmed' : 'PLACEHOLDER'],
         ['Sickness grace days', state.settings.allowance.sicknessGraceDays, state.confirmed['allowance.sicknessGraceDays'] ? 'Confirmed' : 'PLACEHOLDER'],
         ['Removal after days', state.settings.allowance.removalAfterDays, state.confirmed['allowance.removalAfterDays'] ? 'Confirmed' : 'PLACEHOLDER'],
+        ['Skills allowance while acting up', state.settings.actingUp.allowanceDuringActing, state.confirmed['actingUp.allowanceDuringActing'] ? 'Confirmed' : 'PLACEHOLDER'],
         ['Produced', today(), ''],
         ['Demo data', 'Made-up people and figures', ''],
       ];
-      download(buildXlsx([{ name: `Allowances ${month}`, rows: [header, ...data] }, { name: 'Rules used', rows: rules }]), `skills-allowances-${month}.xlsx`, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+      // Acting up in the month, officers and police staff, for acting pay (a payroll matter)
+      const mStart = `${month}-01`;
+      const mEnd = addDays(addMonths(mStart, 1), -1);
+      const acting = [
+        ['Staff number', 'Name', 'Officer or staff', 'Substantive grade', 'Acting as', 'From', 'To', `Days acting in ${fmtMonth(month)}`, 'Reason', 'Approved by'],
+        ...state.actings
+          .filter((a) => a.from <= mEnd && (!actingEnd(a) || actingEnd(a) >= mStart))
+          .map((a) => {
+            const o = officer(a.officerId);
+            const first = a.from > mStart ? a.from : mStart;
+            const last = actingEnd(a) && actingEnd(a) < mEnd ? actingEnd(a) : mEnd;
+            return [o.staffNo, o.name, o.civilian ? 'Police staff' : 'Police officer', gradeOf(o), a.grade, a.from, actingEnd(a) || 'Open-ended', diffDays(first, last) + 1, a.reason, officerName(a.approvedBy)];
+          }),
+      ];
+      download(buildXlsx([{ name: `Allowances ${month}`, rows: [header, ...data] }, { name: 'Acting up', rows: acting }, { name: 'Rules used', rows: rules }]), `skills-allowances-${month}.xlsx`, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
       log('Allowance export downloaded', `${month} for CivHR`);
       save();
       toast('Excel file downloaded');

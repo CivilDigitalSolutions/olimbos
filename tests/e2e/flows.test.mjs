@@ -14,7 +14,7 @@ after(async () => {
   await server.close();
 });
 
-const ROUTES = ['home', 'me', 'officers', 'officer/o12', 'courses', 'courses?tab=sessions', 'course/c-fa', 'session/s1', 'quals', 'quals?tab=expiry', 'quals?tab=catalogue', 'quals?tab=frameworks', 'pdp', 'pdp?tab=queue', 'pdp?tab=intakes', 'pdp/o2', 'pdp/o2?tab=tasks', 'pdp/o2?tab=reviews', 'pdp/o4?tab=exams', 'pdp/o18?tab=boards', 'exams', 'allowances', 'budget', 'reports', 'inbox', 'settings', 'settings/users', 'settings/onboard', 'settings/onboard?mode=bulk', 'settings/config', 'settings/data', 'print/o2'];
+const ROUTES = ['home', 'me', 'officers', 'officers?type=staff', 'officer/o12', 'officer/o1', 'officer/o7', 'officer/o19', 'courses', 'courses?tab=sessions', 'course/c-fa', 'session/s1', 'quals', 'quals?tab=expiry', 'quals?tab=catalogue', 'quals?tab=frameworks', 'pdp', 'pdp?tab=queue', 'pdp?tab=intakes', 'pdp/o2', 'pdp/o2?tab=tasks', 'pdp/o2?tab=reviews', 'pdp/o4?tab=exams', 'pdp/o18?tab=boards', 'exams', 'allowances', 'budget', 'reports', 'inbox', 'settings', 'settings/users', 'settings/onboard', 'settings/onboard?mode=bulk', 'settings/config', 'settings/data', 'print/o2'];
 
 test('every screen opens for every role without errors', async () => {
   const page = await openApp(browser, server);

@@ -12,7 +12,7 @@ export function officerLink(id, { plain = false } = {}) {
   if (!id) return '';
   const o = officer(id);
   if (!o) return '(unknown)';
-  if (plain || o.civilian) return officerName(id);
+  if (plain) return officerName(id);
   return html`<a href="#/officer/${id}">${officerName(id)}</a>`;
 }
 
@@ -25,6 +25,7 @@ export const ALLOWANCE_STATE = {
   capped: ['Cap reached', 'warn'],
   'at-risk': ['At risk', 'warn'],
   suspended: ['Suspended', 'warn'],
+  acting: ['Paused: acting up', 'info'],
   removed: ['Removed', 'bad'],
   ineligible: ['Not eligible', 'neutral'],
   none: ['No allowance', 'neutral'],
@@ -121,6 +122,7 @@ export function allowancePanel(officerId) {
             m.removedDays ? `${m.removedDays} days removed` : '',
             m.lapsedDays ? `${m.lapsedDays} days with level requirements not met` : '',
             m.cappedDays ? `cap reached` : '',
+            m.actingDays ? `${m.actingDays} days paused while acting up` : '',
           ]
             .filter(Boolean)
             .join(' · ')}</td>

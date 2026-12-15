@@ -1,11 +1,11 @@
 // Settings: placeholder rules, configuration, demo users and roles, onboarding a new joiner, data and audit.
 import { THEMES, getTheme, setTheme } from '../theme.js';
 import { state, today, persona, officerName, officer, commit, save, uid } from '../store.js';
-import { html, badge, fmtDate, money, options, field, dialog, toast, table, empty, $, $$, raw, initials, liveFilter, enhanceSearch, download } from '../util.js';
-import { ASSUMPTIONS, DEFAULT_SETTINGS, getPath, setPath } from '../defaults.js';
+import { html, badge, fmtDate, money, options, field, dialog, toast, table, empty, $, $$, raw, initials, liveFilter, enhanceSearch, download, ph, phList } from '../util.js';
+import { ASSUMPTIONS, DEFAULT_SETTINGS, getPath, setPath, RANKS, STAFF_BANDS } from '../defaults.js';
 import { ROLES } from '../seed.js';
 import { can } from '../access.js';
-import { qual, course, intake } from '../model.js';
+import { qual, course, intake, staffProbationEnd } from '../model.js';
 import { placesLeft } from '../engine/scheduling.js';
 import * as A from '../actions.js';
 import { COLUMNS, parseCsv, checkJoiners, templateCsv, sampleCsv } from '../bulk.js';
@@ -170,7 +170,7 @@ let draft = null;
 const STEPS = ['Person', 'Status and prior learning', 'Induction training', 'Access', 'Check and create'];
 
 function blankDraft() {
-  return { step: 0, name: '', staffNo: `P${2300 + state.officers.length}`, rank: 'PC', email: '', team: 'Response Team A', startDate: today(), tacos: 'New', lineManagerId: 'o5', rota: 'shift', probation: 'probationer', intakeId: state.intakes.find((i) => i.status === 'Active')?.id || 'new', tutorId: 'o3', supervisorId: 'o5', probationCompleted: '', prior: [], sessions: [], role: 'probationer' };
+  return { step: 0, name: '', staffNo: `P${2300 + state.officers.length}`, rank: 'PC', email: '', team: 'Response Team A', startDate: today(), tacos: 'New', band: 'Band C', lineManagerId: 'o5', rota: 'shift', probation: 'probationer', intakeId: state.intakes.find((i) => i.status === 'Active')?.id || 'new', tutorId: 'o3', supervisorId: 'o5', probationCompleted: '', prior: [], sessions: [], role: 'probationer' };
 }
 
 function renderOnboardTab(pane, route) {
@@ -192,7 +192,7 @@ function renderBulk(pane) {
   const check = bulk?.table ? checkJoiners(bulk.table, state) : null;
   const good = check ? check.rows.filter((r) => !r.errors.length) : [];
   const bad = check ? check.rows.filter((r) => r.errors.length) : [];
-  const STATUS = { probationer: 'Probationer', completed: 'Substantive', none: 'Police staff' };
+  const STATUS = { probationer: 'Probationer', completed: 'Substantive' };
 
   let result = '';
   if (bulk?.created) {
@@ -223,12 +223,12 @@ function renderBulk(pane) {
         <div class="row" style="margin-bottom:10px">${badge(`${good.length} ready`, 'ok')} ${bad.length ? badge(`${bad.length} with problems`, 'bad') : ''}
           ${badge(`${good.filter((r) => r.d.probation === 'probationer').length} probationers`, 'info')} ${badge(`${good.filter((r) => r.d.probation === 'completed').length} substantive`, 'neutral')}</div>
         ${table(
-          ['Row', 'Name', 'Staff no', 'Rank', 'Status', 'Team', 'Start', 'Line manager', 'Programme', 'Check'],
+          ['Row', 'Name', 'Staff no', 'Rank or band', 'Status', 'Team', 'Start', 'Line manager', 'Programme', 'Check'],
           check.rows.map((r) => [
             r.line,
             r.d.name || html`<span class="muted">—</span>`,
             html`<span class="mono">${r.d.staffNo}</span>`,
-            r.d.rank || r.values.rank,
+            r.d.rank === 'Staff' ? html`Police staff<div class="small muted">${r.d.band || r.values.band || ''}</div>` : r.d.rank || r.values.rank,
             STATUS[r.d.probation] && r.d.rank ? STATUS[r.d.probation] : r.values.status || '',
             r.d.team,
             r.d.startDate ? fmtDate(r.d.startDate) : r.values.start_date,
@@ -304,17 +304,23 @@ function renderOnboard(pane) {
     body = html`<div class="form-grid">
       ${field('Full name', html`<input name="name" required value="${d.name}" placeholder="e.g. Sam Rivers" autocomplete="off">`)}
       ${field('Staff number', html`<input name="staffNo" required value="${d.staffNo}">`, 'From the officer profile table in production (TRN-96)')}
-      ${field('Rank or grade', html`<select name="rank">${options([['PC', 'Constable'], ['Sgt', 'Sergeant'], ['Insp', 'Inspector'], ['Staff', 'Police staff (civilian)']], d.rank)}</select>`)}
+      ${field('Rank, or police staff', html`<select name="rank">${options([['PC', 'Constable'], ['Sgt', 'Sergeant'], ['Insp', 'Inspector'], ['Staff', 'Police staff']], d.rank)}</select>`)}
+      ${civilian ? field('Staff band', html`<select name="band">${options(STAFF_BANDS.map((b) => [b, b]), d.band)}</select>`, raw(`Sample bands ${String(phList('bands'))}`)) : ''}
       ${field('Email', html`<input type="email" name="email" value="${d.email}" placeholder="name@example.org">`)}
       ${field('Team or department', html`<input name="team" list="teams" required value="${d.team}"><datalist id="teams">${teams.map((t) => html`<option value="${t}">`)}</datalist>`)}
       ${field('Start date', html`<input type="date" name="startDate" required value="${d.startDate}">`)}
-      ${field('Terms and conditions (TACOS)', html`<select name="tacos">${options([['New', 'New TACOS'], ['Old', 'Old TACOS']], d.tacos)}</select>`, 'Decides allowance eligibility (TRN-01)')}
+      ${civilian ? '' : field('Terms and conditions (TACOS)', html`<select name="tacos">${options([['New', 'New TACOS'], ['Old', 'Old TACOS']], d.tacos)}</select>`, 'Decides allowance eligibility (TRN-01)')}
       ${field('Line manager', html`<select name="lineManagerId"><option value="">None</option>${options(managers.map((o) => [o.id, officerName(o.id)]), d.lineManagerId)}</select>`)}
       ${field('Working pattern', html`<select name="rota">${options([['shift', 'Shift rota (E/L/N)'], ['days', 'Monday to Friday']], d.rota)}</select>`)}
     </div>`;
   } else if (d.step === 1) {
     body = civilian
-      ? html`<p>Police staff do not follow the probationer programme or the skills matrix. Continue to book induction training.</p>`
+      ? html`<fieldset class="card" style="margin-bottom:12px"><legend><strong>Status</strong></legend>
+        <label class="check"><input type="radio" name="probation" value="probationer" ${d.probation === 'probationer' ? 'checked' : ''}> <span><strong>Probationer</strong>: on probation for ${state.settings.staff.probationMonths} months ${ph('staff.probationMonths')}, until ${fmtDate(staffProbationEnd({ startDate: d.startDate }))}. Their line manager or the Training Manager confirms when it is complete.</span></label>
+        <label class="check"><input type="radio" name="probation" value="completed" ${d.probation === 'completed' ? 'checked' : ''}> <span><strong>Substantive</strong>: probation already completed (for example a transfer from another force)</span></label>
+      </fieldset>
+      ${d.probation === 'completed' ? field('Date probation was completed', html`<input type="date" name="probationCompleted" value="${d.probationCompleted || d.startDate}">`) : ''}
+      <p class="hint">Police staff do not follow the officer Probationer Development Programme, the skills matrix or the skills allowance. They can attend training and hold qualifications.</p>`
       : html`
       <fieldset class="card" style="margin-bottom:12px"><legend><strong>Status</strong></legend>
         <label class="check"><input type="radio" name="probation" value="probationer" ${d.probation === 'probationer' ? 'checked' : ''}> <span><strong>Probationer</strong>: new recruit, starts the Probationer Development Programme</span></label>
@@ -352,12 +358,12 @@ function renderOnboard(pane) {
     body = html`<dl class="kv">
       <dt>Name</dt><dd>${d.rank !== 'Staff' ? d.rank : ''} ${d.name}</dd><dt>Staff number</dt><dd>${d.staffNo}</dd><dt>Team</dt><dd>${d.team}</dd>
       <dt>Start date</dt><dd>${fmtDate(d.startDate)}</dd><dt>TACOS</dt><dd>${d.tacos}</dd><dt>Line manager</dt><dd>${lm ? officerName(lm.id) : 'None'}</dd>
-      ${civilian ? '' : html`<dt>Status</dt><dd>${d.probation === 'probationer' ? `Probationer · ${d.intakeId === 'new' ? 'new intake' : intake(d.intakeId)?.ref} · tutor ${d.tutorId ? officerName(d.tutorId) : 'later'} · supervisor ${officerName(d.supervisorId)}` : `Substantive · probation completed ${fmtDate(d.probationCompleted || d.startDate)}`}</dd>`}
+      ${civilian ? html`<dt>Band</dt><dd>${d.band}</dd><dt>Status</dt><dd>${d.probation === 'probationer' ? `Probationer until ${fmtDate(staffProbationEnd({ startDate: d.startDate }))}` : `Substantive · probation completed ${fmtDate(d.probationCompleted || d.startDate)}`}</dd>` : html`<dt>Status</dt><dd>${d.probation === 'probationer' ? `Probationer · ${d.intakeId === 'new' ? 'new intake' : intake(d.intakeId)?.ref} · tutor ${d.tutorId ? officerName(d.tutorId) : 'later'} · supervisor ${officerName(d.supervisorId)}` : `Substantive · probation completed ${fmtDate(d.probationCompleted || d.startDate)}`}</dd>`}
       ${d.prior.length ? html`<dt>Prior qualifications</dt><dd>${d.prior.map(([q, dt]) => `${qual(q).name} (${fmtDate(dt)})`).join(', ')}</dd>` : ''}
       <dt>Training booked</dt><dd>${d.sessions.length ? d.sessions.map((s) => `${course(state.sessions.find((x) => x.id === s).courseId).name}`).join(', ') : 'None'}</dd>
       <dt>Demo role</dt><dd>${d.role ? ROLES[d.role] : 'Not added'}</dd>
     </dl>
-    <div class="alert alert-info section"><div>Creating the record will: add them to the officer list${civilian ? '' : d.probation === 'probationer' ? ', start their PDP with review dates' : ', record prior qualifications for approval'}, book the training and update their duties, and send welcome notifications to them and their line manager.</div></div>`;
+    <div class="alert alert-info section"><div>Creating the record will: add them to the people list${civilian ? '' : d.probation === 'probationer' ? ', start their PDP with review dates' : ', record prior qualifications for approval'}, book the training and update their duties, and send welcome notifications to them and their line manager.</div></div>`;
   }
   pane.innerHTML = String(html`
     <section class="card">
@@ -422,7 +428,7 @@ function renderOnboard(pane) {
       $('#wiz input, #wiz select', pane)?.focus();
       return;
     }
-    const res = A.onboard({ ...d, prior: d.rank === 'Staff' || d.probation !== 'completed' ? [] : d.prior, probation: d.rank === 'Staff' ? 'none' : d.probation });
+    const res = A.onboard({ ...d, prior: d.rank === 'Staff' || d.probation !== 'completed' ? [] : d.prior });
     draft = { done: true, ...res, name: d.name };
     toast(`${d.name} onboarded`);
   });
@@ -435,7 +441,7 @@ function renderDone(pane) {
     <div class="alert alert-ok"><div><strong>${officerName(o.id)} has been onboarded.</strong> Their record, ${state.probationers.some((x) => x.officerId === o.id) ? 'PDP, review schedule, ' : ''}bookings and welcome notifications are ready. Every step is in the audit log.</div></div>
     <div class="row">
       ${d.personaId ? html`<button class="btn btn-primary" data-switch="${d.personaId}">Switch to ${o.name.split(' ')[0]} now</button>` : ''}
-      ${o.civilian ? '' : html`<a class="btn" href="#/officer/${o.id}">Open their record</a>`}
+      <a class="btn" href="#/officer/${o.id}">Open their record</a>
       <button class="btn" data-again>Onboard someone else</button>
     </div></section>`);
   pane.addEventListener('click', (e) => {
@@ -463,6 +469,10 @@ function renderConfig(pane) {
   const num = (attrs, v, label) => html`<input type="number" ${raw(attrs)} value="${v ?? ''}" aria-label="${label}" style="width:100px" ${dis}>`;
   pane.innerHTML = String(html`
     <div class="alert alert-info"><div>These lists are <strong>sample configuration</strong> (marked <span class="ph" style="margin:0">Sample</span>). Replace them with the client's frameworks, rates and rules. Changes apply at once.</div></div>
+    <section class="card" style="margin-bottom:14px"><h2>Ranks and police staff bands ${confirmBox('bands')}</h2>
+      <p class="hint">Used for each person's substantive grade and for acting up, which is only into a higher rank or band. Staff bands are sample names: replace them with the client's grading structure.</p>
+      <dl class="kv"><dt>Police ranks (lowest first)</dt><dd>${RANKS.map(([r, l]) => `${l} (${r})`).join(' · ')}</dd><dt>Police staff bands (lowest first)</dt><dd>${STAFF_BANDS.join(' · ')}</dd></dl>
+    </section>
     <section class="card" style="margin-bottom:14px"><h2>Skills frameworks and allowance rates ${confirmBox('frameworks')}</h2>
       ${state.frameworks.map(
         (f) => html`<h3>${f.name} (ranks: ${f.ranks.join(', ')})</h3>${table(

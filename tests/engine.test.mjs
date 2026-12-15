@@ -85,6 +85,22 @@ test('sickness suspends after the grace period, then removal after a continuous 
   assert.equal(auto.status.state, 'paid');
 });
 
+test('acting up: allowance continues, or pauses without counting towards removal', () => {
+  const decisions = [{ officerId: 'o', toLevel: 1, effectiveDate: '2025-01-01' }];
+  const acting = [{ from: '2026-02-01', to: '2026-02-14' }];
+  const cont = calc({ decisions, acting });
+  assert.deepEqual(cont.months.map((m) => m.amount), [100, 100, 100], 'default: keeps being paid');
+  const pause = calc({ decisions, acting, settings: settings({ actingUp: { allowanceDuringActing: 'suspend' } }) });
+  assert.equal(pause.months[1].actingDays, 14);
+  assert.equal(pause.months[1].amount, Math.round((100 * 14) / 28 * 100) / 100);
+  assert.equal(pause.status.state, 'paid', 'restarts after acting ends');
+  // open-ended acting: paused now, and a long pause never removes the allowance
+  const open = calc({ decisions, acting: [{ from: '2026-01-01', to: null }], settings: settings({ actingUp: { allowanceDuringActing: 'suspend' }, allowance: { removalAfterDays: 30 } }) });
+  assert.equal(open.status.state, 'acting');
+  assert.equal(open.removedFrom, null);
+  assert.equal(open.months.reduce((n, m) => n + m.amount, 0), 0);
+});
+
 test('a lapsed level requirement puts the allowance at risk, then removes it', () => {
   const decisions = [{ officerId: 'o', toLevel: 1, effectiveDate: '2025-01-01' }];
   const awards = [award('qa', '2020-02-01', { expiryDate: '2026-02-14' })];
@@ -226,6 +242,10 @@ test('the sample data is consistent and every officer works through the engine',
   assert.equal(run('o12').status.state, 'at-risk', 'public order lapsed');
   assert.equal(run('o2').status.state, 'ineligible', 'probationer');
   assert.equal(run('o7').status.state, 'na', 'police staff');
+  // Police staff have a band and a probation status like officers; acting up refers to real people and grades
+  for (const o of s.officers.filter((x) => x.civilian)) assert.match(o.band, /^Band [A-H]$/, o.id);
+  assert.equal(byId.o19.probationCompleted, null, 'a police staff member on probation');
+  for (const a of s.actings) assert.ok(ids.has(a.officerId) && ids.has(a.approvedBy), `acting ${a.id}`);
   for (const o of s.officers) run(o.id);
   assert.equal(addMonths('2026-01-31', 1), '2026-02-28');
   assert.equal(addDays('2026-12-31', 1), '2027-01-01');

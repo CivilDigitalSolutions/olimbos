@@ -3,7 +3,7 @@ import { state, today, persona, officer, officerName, me } from '../store.js';
 import { html, badge, fmtDate, money, empty } from '../util.js';
 import { ROLES } from '../seed.js';
 import { visibleOfficerIds, can, isAssessorFor } from '../access.js';
-import { allowanceOf, qualsOf, skillsOf, qual, course, session, task, probationerOf, currentStage } from '../model.js';
+import { allowanceOf, qualsOf, skillsOf, qual, course, session, task, probationerOf, currentStage, serviceStatus, staffProbationEnd, actingNeedsReview, actingEnd } from '../model.js';
 import { reviewOverdue, assignedOn } from '../engine/pdp.js';
 import { failureExceptions } from '../engine/exams.js';
 import { budgetPosition } from '../engine/budget.js';
@@ -64,6 +64,18 @@ function myTasks(p, t) {
   }
   if (p.role === 'trainingTeam') {
     for (const r of state.reviews.filter((x) => x.status === 'assessor')) out.push({ text: html`Final comments on ${officerName(r.officerId)}'s <strong>${r.period}</strong>`, link: `#/pdp/${r.officerId}?tab=reviews`, cta: 'Complete' });
+  }
+  // Police staff probation: the line manager (or the Training Manager) confirms it is complete
+  if (can(p, 'confirmStaffProbation')) {
+    for (const o of state.officers.filter((x) => x.civilian && x.status === 'Active' && serviceStatus(x) === 'probationer' && (p.role === 'trainingManager' || x.lineManagerId === id))) {
+      const end = staffProbationEnd(o);
+      if (end <= addDaysIso(t, 30)) out.push({ text: html`${officerName(o.id)}'s probation ${end < t ? html`ended ${fmtDate(end)} ${badge('Overdue', 'bad')}` : `ends ${fmtDate(end)}`}: confirm it is complete`, link: `#/officer/${o.id}`, cta: 'Open' });
+    }
+  }
+  // Acting up that has gone on too long, or ends soon
+  if (can(p, 'manageActing')) {
+    for (const a of state.actings.filter((x) => x.from <= t && actingNeedsReview(x))) out.push({ text: html`${officerName(a.officerId)} has been acting ${a.grade} since ${fmtDate(a.from)}${actingEnd(a) ? '' : ' (open-ended)'}: review ${badge(`Over ${state.settings.actingUp.reviewAfterMonths} months`, 'warn')}`, link: `#/officer/${a.officerId}`, cta: 'Review' });
+    for (const a of state.actings.filter((x) => actingEnd(x) && actingEnd(x) >= t && actingEnd(x) <= addDaysIso(t, 14))) out.push({ text: html`${officerName(a.officerId)}'s acting ${a.grade} ends ${fmtDate(actingEnd(a))}: extend or let it end`, link: `#/officer/${a.officerId}`, cta: 'Open' });
   }
   if (can(p, 'verifyCertificates')) {
     const n = state.awards.filter((a) => a.certificate?.status === 'pending').length;

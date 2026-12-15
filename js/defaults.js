@@ -46,12 +46,37 @@ export const DEFAULT_SETTINGS = {
   notifications: {
     channel: 'Email',
   },
+  staff: {
+    probationMonths: 6,
+  },
+  actingUp: {
+    allowanceDuringActing: 'continue',
+    reviewAfterMonths: 12,
+  },
 };
+
+// Police ranks in order, lowest first. Officers can act up into any rank above their own.
+export const RANKS = [['PC', 'Constable'], ['Sgt', 'Sergeant'], ['Insp', 'Inspector'], ['CI', 'Chief Inspector'], ['Supt', 'Superintendent']];
+// Police staff pay bands, lowest first. PLACEHOLDER: replace with the client's own grading structure.
+export const STAFF_BANDS = ['Band A', 'Band B', 'Band C', 'Band D', 'Band E', 'Band F', 'Band G', 'Band H'];
+
+/** Grades someone can act up into: ranks above an officer's rank, or bands above a staff member's band. */
+export function gradesAbove(o) {
+  if (o.civilian) return STAFF_BANDS.slice(STAFF_BANDS.indexOf(o.band) + 1);
+  const i = RANKS.findIndex(([r]) => r === o.rank);
+  return RANKS.slice(i + 1).map(([r]) => r);
+}
 
 export const ASSUMPTIONS = [
   // ---- Eligibility
   { group: 'Eligibility', path: 'eligibility.eligibleTacos', label: 'TACOS type eligible for the skills matrix and allowance', req: 'TRN-01', type: 'select', options: [['New', 'New TACOS only'], ['Both', 'Old and New TACOS']], note: 'The requirement says New TACOS only. Old TACOS officers still use every other part of the app.' },
   { group: 'Eligibility', path: 'eligibility.probationYears', label: 'Standard probation length (years)', req: 'TRN-02, TRN-49', type: 'number', min: 1, max: 5, note: 'Used to set the expected end date for new probationers. Allowance eligibility starts from the formal completion date (TRN-50), not this fixed term, so extensions are handled.' },
+
+  { group: 'Eligibility', path: 'staff.probationMonths', label: 'Police staff probation length (months)', req: 'Not in TRN list', type: 'number', min: 1, max: 24, note: 'Not in the requirements. Police staff are Probationer or Substantive like officers, but do not follow the officer PDP; a manager confirms when their probation is complete.' },
+
+  // ---- Acting up
+  { group: 'Acting up', path: 'actingUp.allowanceDuringActing', label: 'Skills allowance while an officer is acting up', req: 'Not in TRN list', type: 'select', options: [['continue', 'Keeps being paid at their substantive level'], ['suspend', 'Is paused while acting up (acting pay replaces it)']], note: 'Not in the requirements. Paused days do not count towards removing the allowance. Acting pay itself is a payroll matter: acting periods are listed in the CivHR export.' },
+  { group: 'Acting up', path: 'actingUp.reviewAfterMonths', label: 'Flag acting up for review after (months)', req: 'Not in TRN list', type: 'number', min: 1, max: 36, note: 'Long or open-ended acting up is shown to the Training Manager for review.' },
 
   // ---- Allowances
   { group: 'Allowances', path: 'allowance.basis', label: 'What the allowance is paid on', req: 'TRN-28', type: 'select', options: [['level', 'Skills level reached (one rate per level)'], ['qualification', 'Each approved qualification (sum of values)']], note: 'Rates are not given in the requirements. Both models are built so the client can choose.' },

@@ -1,12 +1,14 @@
 // Bulk upload of new joiners: read a CSV file, check every row, and turn good rows into onboarding records.
 // Pure functions (no screen code) so they can be tested in Node.
+import { STAFF_BANDS } from './defaults.js';
 
 /** Columns in the upload template, in order. `req` = must be filled in. */
 export const COLUMNS = [
   { key: 'rank', label: 'Rank', req: true, hint: 'PC, Sgt, Insp or Staff (police staff)' },
   { key: 'name', label: 'Name', req: true, hint: 'First and last name' },
   { key: 'staff_no', label: 'Staff number', req: true, hint: 'Must be new and unique' },
-  { key: 'status', label: 'Status', req: false, hint: 'Probationer or Substantive. Officers only; blank = Probationer for PC, Substantive for Sgt and Insp' },
+  { key: 'status', label: 'Status', req: false, hint: 'Probationer or Substantive, for officers and staff. Blank = Probationer for PC and police staff, Substantive for Sgt and Insp' },
+  { key: 'band', label: 'Staff band', req: false, hint: 'Police staff only, and required for them: Band A to Band H (sample bands)' },
   { key: 'start_date', label: 'Start date', req: true, hint: 'YYYY-MM-DD or DD/MM/YYYY' },
   { key: 'team', label: 'Team', req: true, hint: 'Team or unit name' },
   { key: 'email', label: 'Email', req: false, hint: 'Blank = made up from the name' },
@@ -115,16 +117,22 @@ export function checkJoiners(table, state) {
     if (v.start_date && !startDate) errors.push(`Start date "${v.start_date}" is not a date.`);
 
     let probation = 'none';
-    if (!civilian && rank) {
+    if (rank) {
       const st = norm(v.status);
-      if (!st) probation = rank === 'PC' ? 'probationer' : 'completed';
+      if (!st) probation = rank === 'PC' || civilian ? 'probationer' : 'completed';
       else if (st === 'probationer' || st === 'probation') probation = 'probationer';
       else if (st === 'substantive') probation = 'completed';
       else {
         probation = null;
         errors.push(`Status "${v.status}" must be Probationer or Substantive.`);
       }
-    } else if (civilian && v.status) warnings.push('Status is ignored for police staff.');
+    }
+    let band = null;
+    if (civilian) {
+      band = STAFF_BANDS.find((b) => norm(b) === norm(v.band) || norm(b) === `band${norm(v.band)}`) || null;
+      if (!v.band) errors.push('Staff band is missing (police staff need one).');
+      else if (!band) errors.push(`Staff band "${v.band}" is not one of ${STAFF_BANDS[0]} to ${STAFF_BANDS[STAFF_BANDS.length - 1]}.`);
+    } else if (v.band) warnings.push('Staff band is only used for police staff.');
 
     let probationCompleted = '';
     if (probation === 'completed') {
@@ -143,7 +151,7 @@ export function checkJoiners(table, state) {
     let intakeId = null;
     let tutor = null;
     let supervisor = null;
-    if (probation === 'probationer') {
+    if (probation === 'probationer' && !civilian) {
       if (!v.intake) {
         intakeId = activeIntake?.id || 'new';
         if (!activeIntake) warnings.push('No active intake: a new one will be created.');
@@ -156,7 +164,7 @@ export function checkJoiners(table, state) {
       if (tutor && !tutor.probationCompleted) errors.push(`Tutor ${tutor.staffNo} must be a substantive officer.`);
       supervisor = who('supervisor_staff_no', 'Supervisor') || lm;
       if (!tutor) warnings.push('No tutor yet: assign one later.');
-    } else if (v.intake || v.tutor_staff_no || v.supervisor_staff_no) warnings.push('Intake, tutor and supervisor are only used for probationers.');
+    } else if (v.intake || v.tutor_staff_no || v.supervisor_staff_no) warnings.push(civilian ? 'Intake, tutor and supervisor are only used for officers on probation (the PDP).' : 'Intake, tutor and supervisor are only used for probationers.');
 
     const tacos = !v.tacos ? 'New' : norm(v.tacos) === 'old' ? 'Old' : norm(v.tacos) === 'new' ? 'New' : null;
     if (!tacos) errors.push(`TACOS "${v.tacos}" must be New or Old.`);
@@ -166,6 +174,7 @@ export function checkJoiners(table, state) {
 
     const d = {
       rank,
+      band,
       name: v.name || '',
       staffNo,
       email: v.email || `${(v.name || '').toLowerCase().replace(/[^a-z]+/g, '.').replace(/^\.|\.$/g, '')}@example.org`,
@@ -193,8 +202,9 @@ export function templateCsv(state, today) {
   const intake = state.intakes.find((i) => i.status === 'Active')?.ref || 'new';
   return toCsv([
     COLUMNS.map((c) => c.key),
-    ['PC', 'Example Probationer', 'P9001', 'Probationer', today, 'Response Team A', '', 'New', 'P0874', '', intake, 'P1588', 'P0874', 'shift'],
-    ['Sgt', 'Example Transferee', 'P9002', 'Substantive', today, 'Response Team B', '', 'New', 'P0412', '2015-04-01', '', '', '', 'shift'],
+    ['PC', 'Example Probationer', 'P9001', 'Probationer', '', today, 'Response Team A', '', 'New', 'P0874', '', intake, 'P1588', 'P0874', 'shift'],
+    ['Sgt', 'Example Transferee', 'P9002', 'Substantive', '', today, 'Response Team B', '', 'New', 'P0412', '2015-04-01', '', '', '', 'shift'],
+    ['Staff', 'Example Staff Member', 'S9003', 'Probationer', 'Band C', today, 'Training & Development', '', '', 'P0412', '', '', '', '', 'days'],
   ]);
 }
 
@@ -203,13 +213,14 @@ export function sampleCsv(state, today) {
   const intake = state.intakes.find((i) => i.status === 'Active')?.ref || 'new';
   return toCsv([
     COLUMNS.map((c) => c.label),
-    ['PC', 'Harley Dunn', 'P2401', 'Probationer', today, 'Response Team A', '', 'New', 'P0874', '', 'new', 'P1588', 'P0874', 'shift'],
-    ['PC', 'Sasha Rowe', 'P2402', 'Probationer', today, 'Response Team A', '', 'New', 'P0874', '', 'new', 'P1043', 'P0874', 'shift'],
-    ['PC', 'Drew Okafor', 'P2403', 'Probationer', today, 'Response Team B', '', 'New', 'P0951', '', 'new', '', '', 'shift'],
-    ['PC', 'Frankie Lowe', 'P2404', '', today, 'Response Team B', '', 'New', 'P0951', '', intake, 'P1890', 'P0951', 'shift'],
-    ['Sgt', 'Noel Varga', 'P2405', 'Substantive', today, 'Response Team B', 'noel.varga@example.org', 'New', 'P0412', '2014-09-01', '', '', '', 'shift'],
-    ['Staff', 'Indy Marsh', 'S2406', '', today, 'Training & Development', '', 'New', 'P0412', '', '', '', '', 'days'],
-    ['PC', 'Remy Stone', 'P2210', 'Probationer', today, 'Response Team A', '', 'New', 'P0874', '', 'INT-1999-01', '', '', 'shift'],
-    ['PC', 'Lou Carter', 'P2408', 'Trainee', '31/02/2027', 'Response Team A', '', 'New', 'P9999', '', '', '', '', 'shift'],
+    ['PC', 'Harley Dunn', 'P2401', 'Probationer', '', today, 'Response Team A', '', 'New', 'P0874', '', 'new', 'P1588', 'P0874', 'shift'],
+    ['PC', 'Sasha Rowe', 'P2402', 'Probationer', '', today, 'Response Team A', '', 'New', 'P0874', '', 'new', 'P1043', 'P0874', 'shift'],
+    ['PC', 'Drew Okafor', 'P2403', 'Probationer', '', today, 'Response Team B', '', 'New', 'P0951', '', 'new', '', '', 'shift'],
+    ['PC', 'Frankie Lowe', 'P2404', '', '', today, 'Response Team B', '', 'New', 'P0951', '', intake, 'P1890', 'P0951', 'shift'],
+    ['Sgt', 'Noel Varga', 'P2405', 'Substantive', '', today, 'Response Team B', 'noel.varga@example.org', 'New', 'P0412', '2014-09-01', '', '', '', 'shift'],
+    ['Staff', 'Indy Marsh', 'S2406', '', 'Band B', today, 'Training & Development', '', '', 'P0412', '', '', '', '', 'days'],
+    ['Staff', 'Kit Ramos', 'S2407', 'Substantive', 'Band D', today, 'Digital Services', '', '', 'S0450', '2023-05-01', '', '', '', 'days'],
+    ['PC', 'Remy Stone', 'P2210', 'Probationer', '', today, 'Response Team A', '', 'New', 'P0874', '', 'INT-1999-01', '', '', 'shift'],
+    ['PC', 'Lou Carter', 'P2408', 'Trainee', '', '31/02/2027', 'Response Team A', '', 'New', 'P9999', '', '', '', '', 'shift'],
   ]);
 }

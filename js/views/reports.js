@@ -12,7 +12,7 @@ export function render(root, route) {
   const p = persona();
   const tab = route.query.tab || (p.role === 'civhr' ? 'allowance' : 'training');
   const visible = visibleOfficerIds(state, p, today());
-  const officers = state.officers.filter((o) => !o.civilian && visible.has(o.id) && o.id !== (p.role === 'supervisor' ? p.officerId : ''));
+  const officers = state.officers.filter((o) => visible.has(o.id) && o.id !== (p.role === 'supervisor' ? p.officerId : ''));
   const training = officers.map((o) => {
     const ens = state.enrolments.filter((e) => e.officerId === o.id);
     const att = ens.filter((e) => ['attended', 'completed', 'failed'].includes(e.status));
@@ -48,9 +48,9 @@ export function render(root, route) {
   } else {
     body = html`<p><button class="btn" data-act="export">Download as Excel</button></p>
       ${table(
-        ['Officer', 'Team', 'Courses attended', 'Completed', 'Did not attend', 'Hours', 'Training cost'],
+        ['Name', 'Team', 'Courses attended', 'Completed', 'Did not attend', 'Hours', 'Training cost'],
         training.map((r) => [html`<a href="#/officer/${r.o.id}">${officerName(r.o.id)}</a>`, r.o.team, r.courses, r.completed, r.dna ? badge(String(r.dna), 'warn') : 0, r.hours, money(r.cost)]),
-        { search: 'Search officers' },
+        { search: 'Search people' },
       )}`;
   }
   root.innerHTML = String(html`

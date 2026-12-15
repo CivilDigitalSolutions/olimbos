@@ -245,7 +245,7 @@ function renderSession(root, id) {
       </div>
       <div class="actions">
         ${manage && s.status !== 'cancelled' && s.end >= today() ? html`<button class="btn btn-primary" data-act="enrol">Enrol officers</button><button class="btn" data-act="reschedule">Reschedule</button><button class="btn" data-act="cancel-session">Cancel session</button>` : ''}
-        ${!manage && !booked && s.status !== 'cancelled' && s.start > today() && !officer(p.officerId).civilian ? html`<button class="btn btn-primary" data-act="self-book">Check and book myself</button>` : ''}
+        ${!manage && !booked && s.status !== 'cancelled' && s.start > today() ? html`<button class="btn btn-primary" data-act="self-book">Check and book myself</button>` : ''}
       </div>
     </div>
     <div class="grid grid-2">
@@ -333,7 +333,7 @@ function enrolDialog(s, fixed) {
   const c = course(s.courseId);
   const p = persona();
   const already = new Set(state.enrolments.filter((e) => e.sessionId === s.id && e.status === 'booked').map((e) => e.officerId));
-  const candidates = state.officers.filter((o) => !o.civilian && o.status === 'Active' && !already.has(o.id)).sort((a, b) => a.name.localeCompare(b.name));
+  const candidates = state.officers.filter((o) => o.status === 'Active' && !already.has(o.id)).sort((a, b) => a.name.localeCompare(b.name));
   const teams = [...new Set(candidates.map((o) => o.team))];
   const check = (oid) => {
     const missing = missingPrerequisites(c, awardsOf(oid), s.start);
@@ -354,7 +354,7 @@ function enrolDialog(s, fixed) {
       ${fixed
         ? html`<input type="hidden" name="ids" value="${fixed[0]}">`
         : html`<div class="row" style="margin-bottom:8px"><span class="small muted">Select a whole team:</span>${teams.map((t) => html`<button type="button" class="btn btn-sm" data-team-pick="${t}">${t}</button>`)}</div>
-          <div class="checks-box" style="max-height:260px" data-officer-search="Search officers">${candidates.map(row)}</div>`}
+          <div class="checks-box" style="max-height:260px" data-officer-search="Search people">${candidates.map(row)}</div>`}
       <div id="checks" class="section" aria-live="polite"></div>`,
     submit: 'Confirm booking',
     onSubmit: (d) => {

@@ -89,9 +89,9 @@ export function seed(today) {
     o('o4', 'PC', 'Riley Brooks', 'P2211', 'New', T(-200), null, 'o5', 'Response Team A', 6),
     o('o5', 'Sgt', 'Chris Taylor', 'P0874', 'New', '2011-01-10', '2013-01-09', 'o6', 'Response Team A', 8),
     o('o6', 'Insp', 'Robin Hughes', 'P0412', 'New', '2004-05-17', '2006-05-16', null, 'Training & Development', 0, 'days'),
-    o('o7', 'Staff', 'Taylor Evans', 'S0331', 'New', '2018-02-01', null, 'o6', 'Training & Development', 0, 'days', true),
-    o('o8', 'Staff', 'Morgan Lee', 'S0102', 'New', '2015-06-01', null, null, 'CivHR', 0, 'days', true),
-    o('o9', 'Staff', 'Pat Quinn', 'S0450', 'New', '2020-10-05', null, null, 'Digital Services', 0, 'days', true),
+    o('o7', 'Staff', 'Taylor Evans', 'S0331', 'New', '2018-02-01', '2018-07-31', 'o6', 'Training & Development', 0, 'days', true),
+    o('o8', 'Staff', 'Morgan Lee', 'S0102', 'New', '2015-06-01', '2015-11-30', null, 'CivHR', 0, 'days', true),
+    o('o9', 'Staff', 'Pat Quinn', 'S0450', 'New', '2020-10-05', '2021-04-04', null, 'Digital Services', 0, 'days', true),
     o('o10', 'PC', 'Dana Whitfield', 'P0699', 'Old', '2008-04-07', '2010-04-06', 'o5', 'Response Team A', 1),
     o('o11', 'PC', 'Casey Moore', 'P1302', 'New', '2014-11-03', '2016-11-02', 'o5', 'Response Team A', 3),
     o('o12', 'PC', 'Jordan Ellis', 'P1720', 'New', '2017-07-17', '2019-07-16', 'o5', 'Response Team A', 5),
@@ -101,6 +101,18 @@ export function seed(today) {
     o('o16', 'PC', 'Kai Bennett', 'P1890', 'New', '2018-01-08', '2020-01-07', 'o15', 'Response Team B', 4),
     o('o17', 'PC', 'Rowan Fox', 'P1955', 'New', '2018-06-04', '2020-06-03', 'o15', 'Response Team B', 6),
     o('o18', 'PC', 'Ellis Grant', 'P2105', 'New', T(-760), null, 'o15', 'Response Team B', 8),
+    // Police staff on probation (no PDP: a manager confirms when probation is complete)
+    o('o19', 'Staff', 'Jesse Nolan', 'S0512', 'New', addDays(M(-6), 10), null, 'o7', 'Training & Development', 0, 'days', true),
+  ];
+  // Police staff pay bands (PLACEHOLDER bands, see defaults.js)
+  Object.entries({ o7: 'Band D', o8: 'Band E', o9: 'Band C', o19: 'Band B' }).forEach(([id, band]) => (officers.find((x) => x.id === id).band = band));
+
+  // Acting up into a higher rank or band: current, open-ended (flagged for review) and past
+  const actings = [
+    { id: 'ac1', officerId: 'o1', grade: 'Sgt', from: T(-45), to: T(75), reason: 'Covering a Sergeant vacancy on Response Team A.', approvedBy: 'o6', recordedOn: T(-50), endedEarly: null },
+    { id: 'ac2', officerId: 'o5', grade: 'Insp', from: T(-430), to: null, reason: 'Covering the Response Inspector post until it is filled.', approvedBy: 'o6', recordedOn: T(-432), endedEarly: null },
+    { id: 'ac3', officerId: 'o7', grade: 'Band E', from: T(-20), to: T(160), reason: 'Training Coordinator post while the post holder is seconded.', approvedBy: 'o6', recordedOn: T(-25), endedEarly: null },
+    { id: 'ac4', officerId: 'o16', grade: 'Sgt', from: T(-300), to: T(-210), reason: 'Summer leave cover, Response Team B.', approvedBy: 'o6', recordedOn: T(-305), endedEarly: null },
   ];
   officers.find((x) => x.id === 'o11').notes = 'Long-term sickness absence (sample).';
 
@@ -500,6 +512,7 @@ export function seed(today) {
     awards,
     decisions,
     restorations: [],
+    actings,
     duties,
     rota: { pattern: ['E', 'E', 'L', 'L', 'N', 'N', 'RD', 'RD', 'RD', 'RD'], anchor: '2026-01-05' },
     evalQuestions,

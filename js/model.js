@@ -23,15 +23,40 @@ export const stage = (id) => state.stages.find((s) => s.id === id);
 export const task = (id) => state.tasks.find((t) => t.id === id);
 export const intake = (id) => state.intakes.find((i) => i.id === id);
 export const probationerOf = (officerId) => state.probationers.find((p) => p.officerId === officerId);
-// Every officer is either Substantive or a Probationer: one officer record, one status (civilian staff have neither).
+// Everyone, officer or police staff, is either Substantive or a Probationer.
+// Officers on probation follow the PDP; staff probation is a fixed period a manager confirms.
 export function serviceStatus(o) {
   if (!o) return null;
-  if (o.civilian) return 'staff';
+  if (o.civilian) return o.probationCompleted ? 'substantive' : 'probationer';
   const pr = probationerOf(o.id);
   if (pr ? !pr.outcome : !o.probationCompleted) return 'probationer';
   return 'substantive';
 }
-export const SERVICE_STATUS = { substantive: 'Substantive', probationer: 'Probationer', staff: 'Civilian staff' };
+export const SERVICE_STATUS = { substantive: 'Substantive', probationer: 'Probationer' };
+
+/** Expected end of a police staff member's probation. */
+export function staffProbationEnd(o) {
+  return addDays(addMonths(o.startDate, Number(state.settings.staff.probationMonths) || 6), -1);
+}
+
+/** Substantive grade: a rank for officers, a pay band for staff. */
+export const gradeOf = (o) => (o.civilian ? o.band || 'Police staff' : o.rank);
+
+/** Acting-up periods for one person, newest first. `to` null = open-ended. */
+export const actingsOf = (officerId) => state.actings.filter((a) => a.officerId === officerId).sort((a, b) => (a.from < b.from ? 1 : -1));
+const actingEnd = (a) => a.endedEarly || a.to;
+/** The acting-up period in force on a date, if any. */
+export function actingOn(officerId, date = today()) {
+  return state.actings.find((a) => a.officerId === officerId && a.from <= date && (!actingEnd(a) || actingEnd(a) >= date)) || null;
+}
+/** Acting up that has gone on (or is planned to go on) longer than the review threshold. */
+export function actingNeedsReview(a) {
+  const limit = addMonths(a.from, Number(state.settings.actingUp.reviewAfterMonths) || 12);
+  const end = actingEnd(a);
+  return (!end || end > limit) && (!end || end >= today());
+}
+export { actingEnd };
+
 export const awardsOf = (officerId) => state.awards.filter((a) => a.officerId === officerId);
 export const frameworkOf = (o) => frameworkFor(state.frameworks, o.rank);
 
@@ -69,6 +94,7 @@ export function allowanceOf(officerId, from, to) {
         quals: state.quals,
         sickness: sicknessOf(officerId),
         restorations: state.restorations.filter((r) => r.officerId === officerId).map((r) => r.date),
+        acting: state.actings.filter((a) => a.officerId === officerId).map((a) => ({ from: a.from, to: actingEnd(a) })),
         settings: state.settings,
         asOf: t,
       },

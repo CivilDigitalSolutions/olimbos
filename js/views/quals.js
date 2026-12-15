@@ -15,7 +15,7 @@ export function render(root, route) {
   const pending = state.awards.filter((a) => a.approval === 'pending');
   const certs = state.awards.filter((a) => a.certificate?.status === 'pending' && a.approval !== 'pending');
   const risk = [];
-  for (const o of state.officers.filter((x) => !x.civilian && x.status === 'Active'))
+  for (const o of state.officers.filter((x) => x.status === 'Active'))
     for (const q of qualsOf(o.id)) if (['expiring', 'expired', 'withdrawn', 'suspended'].includes(q.status)) risk.push({ o, q });
   risk.sort((a, b) => ((a.q.award.expiryDate || '') < (b.q.award.expiryDate || '') ? -1 : 1));
 

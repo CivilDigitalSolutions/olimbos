@@ -31,11 +31,14 @@ function round2(n) {
 }
 
 /**
- * ctx: { officer, awards, decisions, framework, quals, sickness: [{start,end}], restorations: [dates], settings }
+ * ctx: { officer, awards, decisions, framework, quals, sickness: [{start,end}], restorations: [dates], acting: [{from,to}], settings }
  * from/to: ISO dates; months covering them are returned.
  */
 export function calculateAllowance(ctx, from, to) {
-  const { officer, awards = [], decisions = [], framework, quals = [], sickness = [], restorations = [], settings } = ctx;
+  const { officer, awards = [], decisions = [], framework, quals = [], sickness = [], restorations = [], acting = [], settings } = ctx;
+  // Acting up into a higher rank can pause the skills allowance (a setting); paused days are neither paid nor count towards removal
+  const pauseWhenActing = settings.actingUp?.allowanceDuringActing === 'suspend';
+  const actingOnDay = (d) => pauseWhenActing && acting.some((p) => p.from <= d && (!p.to || d <= p.to));
   const asOf = ctx.asOf && ctx.asOf >= from && ctx.asOf <= to ? ctx.asOf : to;
   const a = settings.allowance;
   const tacosOk = settings.eligibility.eligibleTacos === 'Both' || officer.tacos === 'New';
@@ -84,7 +87,7 @@ export function calculateAllowance(ctx, from, to) {
       periodKey = pk;
       cumulative = 0;
     }
-    const info = { date: d, annual: 0, pay: 0, suspended: false, removed: false, lapsed: false, eligible: false, capped: false, level: 0 };
+    const info = { date: d, annual: 0, pay: 0, suspended: false, removed: false, lapsed: false, eligible: false, capped: false, acting: false, level: 0 };
     const inProbation = !probationFrom || d < probationFrom;
     if (tacosOk && !inProbation) {
       info.eligible = true;
@@ -100,9 +103,12 @@ export function calculateAllowance(ctx, from, to) {
       const sick = sickness.find((p) => p.start <= d && d <= p.end);
       if (sick && diffDays(sick.start, d) + 1 > Number(a.sicknessGraceDays)) info.suspended = true;
 
+      info.acting = actingOnDay(d);
       const ineligible = info.annual > 0 && (info.suspended || info.lapsed);
       // removal and restoration
-      if (removed) {
+      if (info.acting) {
+        // paused: nothing paid, and the removal count stands still
+      } else if (removed) {
         const restored = a.restoreNeedsApproval ? restoreDates.some((r) => r >= removedFrom && r <= d) : !ineligible;
         if (restored) {
           removed = false;
@@ -110,7 +116,7 @@ export function calculateAllowance(ctx, from, to) {
           streak = 0;
         }
       }
-      if (!removed) {
+      if (!removed && !info.acting) {
         streak = ineligible ? streak + 1 : 0;
         if (streak > Number(a.removalAfterDays)) {
           removed = true;
@@ -118,7 +124,7 @@ export function calculateAllowance(ctx, from, to) {
         }
       }
       info.removed = removed;
-      if (!removed && !info.suspended && info.annual > 0) {
+      if (!removed && !info.suspended && !info.acting && info.annual > 0) {
         const [y, m] = d.split('-').map(Number);
         let pay = info.annual / 12 / daysInMonth(y, m);
         if (result.capAmount > 0 && cumulative + pay > result.capAmount) {
@@ -136,7 +142,7 @@ export function calculateAllowance(ctx, from, to) {
     }
     if (d >= from) {
       const mk = monthKey(d);
-      if (!months.has(mk)) months.set(mk, { month: mk, amount: 0, days: 0, paidDays: 0, suspendedDays: 0, removedDays: 0, lapsedDays: 0, cappedDays: 0, probationDays: 0, fullMonthly: 0, level: 0 });
+      if (!months.has(mk)) months.set(mk, { month: mk, amount: 0, days: 0, paidDays: 0, suspendedDays: 0, removedDays: 0, lapsedDays: 0, cappedDays: 0, actingDays: 0, probationDays: 0, fullMonthly: 0, level: 0 });
       const mo = months.get(mk);
       mo.days++;
       mo.amount += info.pay;
@@ -145,6 +151,7 @@ export function calculateAllowance(ctx, from, to) {
       if (info.removed) mo.removedDays++;
       if (info.lapsed) mo.lapsedDays++;
       if (info.capped) mo.cappedDays++;
+      if (info.acting) mo.actingDays++;
       if (tacosOk && !info.eligible) mo.probationDays++;
       mo.fullMonthly = round2(info.annual / 12);
       mo.level = info.level;
@@ -160,6 +167,7 @@ export function calculateAllowance(ctx, from, to) {
     const streak = statusStreak;
     const i = lastDayInfo;
     if (!i.eligible) result.status = { state: 'ineligible', reason: officer.probationCompleted ? `Probation completed ${officer.probationCompleted}; allowance starts ${probationFrom}.` : 'Still in probation: no allowance accrues until probation is formally completed.' };
+    else if (i.acting && i.annual > 0) result.status = { state: 'acting', reason: 'Paused while acting up in a higher rank (acting pay replaces it). It restarts when the acting period ends.' };
     else if (i.removed) result.status = { state: 'removed', reason: `Removed from ${removedFrom} after more than ${a.removalAfterDays} continuous days ineligible.${a.restoreNeedsApproval ? ' A Training Manager must restore it.' : ''}` };
     else if (i.suspended) result.status = { state: 'suspended', reason: `Suspended: continuous sickness beyond ${a.sicknessGraceDays} days.` };
     else if (i.annual <= 0) result.status = { state: 'none', reason: a.basis === 'level' ? 'No skills level reached yet.' : 'No approved qualifications that carry an allowance.' };
@@ -174,7 +182,7 @@ export function calculateAllowance(ctx, from, to) {
 
 function monthsOnly(from, to) {
   const seen = new Map();
-  for (const d of eachDay(from, to)) if (!seen.has(monthKey(d))) seen.set(monthKey(d), { month: monthKey(d), amount: 0, days: 0, paidDays: 0, suspendedDays: 0, removedDays: 0, lapsedDays: 0, cappedDays: 0, probationDays: 0, fullMonthly: 0, level: 0, periodToDate: 0 });
+  for (const d of eachDay(from, to)) if (!seen.has(monthKey(d))) seen.set(monthKey(d), { month: monthKey(d), amount: 0, days: 0, paidDays: 0, suspendedDays: 0, removedDays: 0, lapsedDays: 0, cappedDays: 0, actingDays: 0, probationDays: 0, fullMonthly: 0, level: 0, periodToDate: 0 });
   return [...seen.values()];
 }
 
